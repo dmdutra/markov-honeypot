@@ -52,7 +52,8 @@ def inspect_headers(pairs, protocol, policy):
     stable = {}
     for raw_name, raw in pairs:
         name = raw_name.lower()
-        action = policy.headers.get(name, "keep" if name in SAFE else "redact")
+        default = policy.headers.get("*", "keep" if name in SAFE else "redact")
+        action = policy.headers.get(name, default)
         if action == "drop":
             continue
         if action == "hmac":

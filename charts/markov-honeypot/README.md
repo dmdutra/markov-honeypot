@@ -139,6 +139,20 @@ X-Real-IP. Missing or invalid addresses fall back to X-Forwarded-For.
 
 ### Header inspection
 
+To retain sanitized values for all headers except selected names, quote the
+wildcard in YAML:
+
+```yaml
+headerPolicies:
+  "*": keep
+  x-internal: drop
+  x-device-id: redact
+```
+
+Exact names override the wildcard. Sensitive names and likely credentials
+remain masked under `keep`. Unknown headers can contain private data that
+filters cannot recognize. Omit the wildcard to retain the safer defaults.
+
 Set top-level `headerPolicies` to a map such as `{x-forwarded-for: keep, x-real-ip: keep}`
 to store these values for new events. A nonempty map replaces HEADER_POLICIES
 from telemetrySecret. Captured values may contain personal or internal network

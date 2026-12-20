@@ -40,7 +40,7 @@ def load_policy(env=None):
         raise ValueError("HEADER_POLICIES must be a JSON object")
     policies = {}
     for name, action in rules.items():
-        if not re.fullmatch(r"[a-zA-Z0-9-]+", name) or action not in ("keep", "redact", "drop", "hmac"):
+        if not re.fullmatch(r"[a-zA-Z0-9-]+|\*", name) or action not in ("keep", "redact", "drop", "hmac"):
             raise ValueError("Invalid header policy")
         policies[name.lower()] = action
     key = env.get("TELEMETRY_HMAC_KEY", "").encode()

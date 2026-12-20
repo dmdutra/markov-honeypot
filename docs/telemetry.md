@@ -43,7 +43,7 @@ only these API environment variables. Never reuse the admin Secret.
 | HEADER_MAX_BYTES | 16384 | Approximate combined WSGI header size (431) |
 | EVENT_MAX_BYTES | 32768 | Serialized event budget, minimum 4096, excluding SQLite overhead |
 | TRUSTED_PROXIES | empty | Comma-separated IP networks, no unrestricted /0 |
-| HEADER_POLICIES | {} | JSON object mapping lowercase header names to keep, redact, drop or hmac |
+| HEADER_POLICIES | {} | JSON object mapping case-insensitive header names or the fallback `*` to keep, redact, drop or hmac |
 | TELEMETRY_HMAC_KEY | unset | Secret of at least 32 bytes required for hmac |
 | FINGERPRINT_HEADERS | user-agent,accept,accept-language,accept-encoding,sec-ch-ua,sec-ch-ua-platform | Stable value subset |
 | QUERY_KEEP_FIELDS | empty | Comma-separated non-sensitive query names to retain |
@@ -61,6 +61,8 @@ Example for a synthetic lab:
 
 ```sh
 export HONEYPOT_INSTANCE=lab-01
+# Optional catch-all for standard and custom headers. Exact names win.
+# export HEADER_POLICIES='{"*":"keep","x-internal":"drop"}'
 export HEADER_POLICIES='{"x-lab-version":"keep","x-debug":"drop","accept-language":"redact"}'
 export FINGERPRINT_HEADERS=user-agent,accept,x-lab-version
 export QUERY_KEEP_FIELDS=page,limit

@@ -258,3 +258,39 @@ def test_real_ip_overview(db, peer, real, expected):
     assert event["telemetry"]["client_ip"] == expected
     page = app.admin.test_client().get("/", auth=("admin", "test"))
     assert f"<td>{expected}</td>".encode() in page.data
+
+
+def test_wildcard_capture(db):
+    policy(HEADER_POLICIES='{"X-Internal":"drop","*":"keep","x-device":"redact"}')
+    app.api.test_client().get("/", headers={
+        "X-New": "example", "X-Internal": "private", "X-Device": "device",
+        "Authorization": "Basic hidden", "X-Api-Key": "hidden",
+        "X-Other": "Bearer hidden", "User-Agent": "Test Agent",
+    })
+    headers = detail()["telemetry"]["headers"]
+    assert headers["x-new"] == ["example"]
+    assert headers["user-agent"] == ["Test Agent"]
+    assert "x-internal" not in headers
+    for name in ("x-device", "authorization", "x-api-key", "x-other"):
+        assert headers[name] == [MASK]
+
+
+@pytest.mark.parametrize("action", ["redact", "drop", "hmac"])
+def test_wildcard_override(action):
+    config = load_policy({"HEADER_POLICIES": json.dumps({"*": action, "Accept": "keep"}),
+                          "TELEMETRY_HMAC_KEY": "a" * 32})
+    headers = inspect_headers([("Accept", "*/*"), ("User-Agent", "Test Agent")],
+                              "HTTP/1.1", config)["headers"]
+    assert headers["accept"] == ["*/*"]
+    if action == "drop":
+        assert "user-agent" not in headers
+    elif action == "redact":
+        assert headers["user-agent"] == [MASK]
+    else:
+        assert headers["user-agent"][0].startswith("hmac-sha256:")
+
+
+@pytest.mark.parametrize("rules", ['{"x-*":"keep"}', '{"*":"invalid"}', '{"*":"hmac"}'])
+def test_invalid_wildcard_policy(rules):
+    with pytest.raises(ValueError):
+        load_policy({"HEADER_POLICIES": rules})

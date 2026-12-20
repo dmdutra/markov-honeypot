@@ -47,6 +47,7 @@ trustedProxies: ""
 preferRealIP: false
 
 # When nonempty, replaces HEADER_POLICIES from telemetrySecret.
+# Example: {"*": keep, "x-internal": drop}. Exact names take priority.
 headerPolicies: {}
 
 # Optional dedicated Secret with telemetry environment variables for the API only.
