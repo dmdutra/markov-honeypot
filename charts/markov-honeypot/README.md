@@ -1,0 +1,96 @@
+# markov-honeypot on Kubernetes
+
+The chart runs one Pod with two Gunicorn containers. The API listens on
+port 8080 and the dashboard binds to loopback only. A short init container
+creates the SQLite schema before either server starts. The chart uses
+one replica and Recreate upgrades, so expect downtime during a rollout.
+
+## Install
+
+Run from the repository root with Docker, Helm and kubectl configured for
+your cluster. Choose a registry your cluster can pull from. The chart does
+not publish an image. Replace the example repository before running.
+
+```sh
+REPOSITORY=registry.example.com/team/markov-honeypot
+TAG=0.1.0
+docker build -t "$REPOSITORY:$TAG" .
+docker push "$REPOSITORY:$TAG"
+
+kubectl create namespace markov-honeypot
+openssl rand -hex 32 | tr -d '\n' | kubectl -n markov-honeypot create secret generic markov-honeypot-admin \
+  --from-file=ADMIN_PASSWORD=/dev/stdin
+
+helm upgrade --install monitor ./charts/markov-honeypot \
+  --namespace markov-honeypot --set-string image.repository="$REPOSITORY" \
+  --set-string image.tag="$TAG" --wait --timeout 5m
+```
+
+Skip namespace and Secret creation
+if they already exist. The password must be nonempty with no trailing
+newline. To use a managed Secret, set `admin.existingSecret` and
+`admin.passwordKey`. Restart the Deployment after rotating the password.
+Use a new image tag for each build.
+
+## Verify
+
+```sh
+kubectl -n markov-honeypot get pods,pvc,svc
+kubectl -n markov-honeypot port-forward deployment/monitor-markov-honeypot 8080:8080 8081:8081
+```
+
+In a second terminal, send a request and retrieve the generated password
+in a private terminal. The second command prints the password.
+
+```sh
+curl -fsS http://127.0.0.1:8080/v1/models
+kubectl -n markov-honeypot get secret markov-honeypot-admin -o jsonpath='{.data.ADMIN_PASSWORD}' | base64 -d
+echo
+```
+
+Open http://127.0.0.1:8081/ using `admin` and the password. Check that the
+request appears in Recent Events. The port forward ends when the Pod
+is replaced. Forward the Deployment directly since the Service serves
+only the API.
+
+## Configuration
+
+See [values.yaml](values.yaml) for all settings. Example overrides for
+a private registry and HTTPS API ingress, passed with `-f my-values.yaml`:
+
+```yaml
+imagePullSecrets:
+  - name: registry-credentials
+persistence:
+  size: 10Gi
+ingress:
+  enabled: true
+  className: nginx
+  host: api.example.com
+  tlsSecret: api-tls
+```
+
+Ingress requires an installed controller, DNS and a matching TLS Secret.
+The default Service is ClusterIP. Configure isolation, ingress rate limits
+and disk monitoring before exposing this honeypot. Source IPs are the TCP
+peers visible to Flask, which may be proxy addresses. The application
+does not infer client identity from forwarded headers.
+
+## Storage and removal
+
+The default claim requests 5Gi from the default StorageClass. Choose
+`persistence.storageClass` for a specific provisioner or set
+`persistence.existingClaim` to mount an existing claim. Use a local or
+block-backed filesystem supporting SQLite WAL, writable by UID/GID 10001.
+Avoid shared network filesystems. The image excludes the development database.
+The API and dashboard share storage and a Pod network namespace. Keep
+the deployment at one replica. Back up the database and plan retention,
+since events accumulate indefinitely.
+
+```sh
+helm uninstall monitor -n markov-honeypot
+```
+
+The PVC and externally created Secret remain. To reuse the generated
+claim on reinstall, pass `--set persistence.existingClaim=monitor-markov-honeypot`.
+Deleting the namespace also deletes its PVCs.

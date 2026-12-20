@@ -1,0 +1,35 @@
+image:
+  repository: markov-honeypot
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+admin:
+  existingSecret: markov-honeypot-admin
+  passwordKey: ADMIN_PASSWORD
+
+service:
+  type: ClusterIP
+  port: 8080
+  annotations: {}
+
+ingress:
+  enabled: false
+  className: ""
+  host: ""
+  annotations: {}
+  tlsSecret: ""
+
+persistence:
+  # Use a filesystem with local SQLite WAL locking semantics.
+  existingClaim: ""
+  storageClass: ""
+  size: 5Gi
+
+resources:
+  api:
+    requests: {cpu: 100m, memory: 96Mi}
+    limits: {cpu: 500m, memory: 256Mi}
+  admin:
+    requests: {cpu: 50m, memory: 96Mi}
+    limits: {cpu: 500m, memory: 256Mi}

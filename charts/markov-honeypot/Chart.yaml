@@ -1,0 +1,5 @@
+apiVersion: v2
+name: markov-honeypot
+description: markov-honeypot API honeypot and private monitoring dashboard
+type: application
+version: 0.1.0

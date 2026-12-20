@@ -1,0 +1,76 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "markov-honeypot.name" . }}
+  labels:
+    {{- include "markov-honeypot.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "markov-honeypot.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "markov-honeypot.labels" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      initContainers:
+        - name: init-db
+          {{- include "markov-honeypot.container" . | nindent 10 }}
+          command: ["python", "-c", "from app import initialize; initialize()"]
+          resources:
+            {{- toYaml .Values.resources.api | nindent 12 }}
+      containers:
+        - name: api
+          {{- include "markov-honeypot.container" . | nindent 10 }}
+          args: ["--bind", "0.0.0.0:8080", "wsgi:api"]
+          ports:
+            - name: api
+              containerPort: 8080
+          readinessProbe:
+            tcpSocket:
+              port: api
+          livenessProbe:
+            tcpSocket:
+              port: api
+            initialDelaySeconds: 15
+          resources:
+            {{- toYaml .Values.resources.api | nindent 12 }}
+        - name: admin
+          {{- include "markov-honeypot.container" . | nindent 10 }}
+          args: ["--bind", "127.0.0.1:8081", "wsgi:dashboard()"]
+          env:
+            - name: ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "Set admin.existingSecret" .Values.admin.existingSecret | quote }}
+                  key: {{ required "Set admin.passwordKey" .Values.admin.passwordKey | quote }}
+          readinessProbe:
+            exec:
+              command: ["python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8081), 2).close()"]
+            timeoutSeconds: 4
+            periodSeconds: 15
+          resources:
+            {{- toYaml .Values.resources.admin | nindent 12 }}
+      volumes:
+        - name: database
+          persistentVolumeClaim:
+            claimName: {{ .Values.persistence.existingClaim | default (include "markov-honeypot.name" .) | quote }}
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

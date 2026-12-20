@@ -1,0 +1,7 @@
+Access markov-honeypot on localhost:
+  kubectl -n {{ .Release.Namespace }} port-forward deployment/{{ include "markov-honeypot.name" . }} 8080:8080 8081:8081
+
+API:       http://127.0.0.1:8080/v1/models
+Dashboard: http://127.0.0.1:8081/ (user admin, Secret {{ .Values.admin.existingSecret }}, key {{ .Values.admin.passwordKey }})
+
+The database PVC is retained on uninstall.
