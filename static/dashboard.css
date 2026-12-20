@@ -193,3 +193,9 @@ tr[data-item]:hover{background:var(--raised)}
 .measure meter{width:100%;accent-color:var(--teal)}
 .measure meter::-webkit-meter-optimum-value{background:var(--teal)}
 @media(max-width:850px){#explorer #cards{grid-template-columns:1fr 1fr}}
+.switches{margin:16px 0}
+.switches a[aria-current]{background:#102724;color:var(--teal)}
+#download{display:flex;align-items:end;flex-wrap:wrap;gap:12px;padding:0 20px 20px}
+#download label{display:grid;gap:8px;color:var(--secondary)}
+#download input{background:var(--bg);padding:8px 12px;width:120px;border:var(--border);border-radius:6px}
+#download button{background:var(--teal);color:var(--bg);font-weight:600}

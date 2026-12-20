@@ -4,6 +4,8 @@ import json
 import logging
 from time import time
 
+from integrations import webhooks
+
 from . import actors, behavioral, detection
 
 
@@ -109,7 +111,7 @@ def compute(db, sid, policy):
     return current, profile, verdict, keys, links
 
 
-def store(db, result):
+def store(db, result, hooks=None):
     current, profile, verdict, keys, links = result
     sid = current["id"]
     db.execute(
@@ -128,8 +130,18 @@ def store(db, result):
     db.execute("DELETE FROM session_anchors WHERE session_id=?", (sid,))
     db.executemany("INSERT INTO session_anchors VALUES (?,?,?)", ((sid, k, v) for k, v in keys))
     db.execute("DELETE FROM actor_correlation_evidence WHERE left_id=? OR right_id=?", (sid, sid))
+
+    def candidate(session_id):
+        actor = actors.ensure_candidate(db, session_id)
+        if actor:
+            webhooks.enqueue(
+                db, hooks, "actor.created", actor, actor_id=actor, session_id=session_id
+            )
+
+    if current["risk"] >= 70:
+        webhooks.enqueue(db, hooks, "session.high_risk", sid, session_id=sid, risk=current["risk"])
     if current["flagged"]:
-        actors.ensure_candidate(db, sid)
+        candidate(sid)
     for other, (revision, evidence) in links.items():
         if not db.execute(
             "SELECT 1 FROM behavioral_profiles WHERE session_id=? AND revision=?", (other, revision)
@@ -139,13 +151,19 @@ def store(db, result):
             "INSERT INTO actor_correlation_evidence VALUES (?,?,?,?)",
             (*sorted((sid, other)), evidence["score"], json.dumps(evidence)),
         )
+        scores = evidence["behavior"]
+        if scores and scores["score"] >= evidence["threshold"]:
+            pair = sorted((sid, other))
+            webhooks.enqueue(
+                db, hooks, "behavior.matched", ":".join(pair), sessions=pair, score=scores["score"]
+            )
         if evidence["tokens"]:
-            actors.ensure_candidate(db, other)
-            actors.ensure_candidate(db, sid)
+            candidate(other)
+            candidate(sid)
     db.execute("DELETE FROM analysis_jobs WHERE session_id=?", (sid,))
 
 
-def process(db, settings, stop=None):
+def process(db, settings, stop=None, hooks=None):
     policy = behavioral.Policy.load()
     for _ in range(settings.batch):
         if stop and stop.is_set():
@@ -178,4 +196,4 @@ def process(db, settings, stop=None):
                     (failure, sid),
                 )
             else:
-                store(db, result)
+                store(db, result, hooks)

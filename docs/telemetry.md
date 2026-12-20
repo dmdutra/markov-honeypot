@@ -136,5 +136,5 @@ Move the backup off the volume. To recover, stop all writers and readers,
 archive the entire old directory including WAL and SHM sidecars, restore
 the backup as events.sqlite3 in a clean instance directory and restore
 ownership. Start the application to apply additive migrations and verify
-recent rows. Retention is manual in this milestone. Enforce a disk quota
+recent rows. See [batched retention](integrations.md#deployment-and-maintenance). Enforce a disk quota
 and monitor volume use. Do not share the database over a network filesystem.

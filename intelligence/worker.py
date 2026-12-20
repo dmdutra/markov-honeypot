@@ -7,8 +7,9 @@ import threading
 from contextlib import closing
 from uuid import uuid4
 
+from integrations import webhooks
 from telemetry.storage import connect
-from . import analysis
+from . import analysis, fingerprints
 from .sessions import Settings, correlate, observe, risk
 
 
@@ -48,7 +49,7 @@ def migrate(db):
                           SELECT event_id FROM http_telemetry""")
 
 
-def assign(db, row, settings):
+def assign(db, row, settings, hooks=None):
     obs = observe(row, settings)
     hits = db.execute("""SELECT h.token_id,t.origin_session FROM honeytoken_events h
                          JOIN honeytokens t ON t.id=h.token_id WHERE h.event_id=?
@@ -101,6 +102,9 @@ def assign(db, row, settings):
     db.execute("""INSERT INTO session_events
         (event_id,session_id,at,endpoint,ua,names,http,token,evidence)
         VALUES (:event_id,:sid,:at,:endpoint,:ua,:names,:http,:token,:evidence)""", obs)
+    for hit in hits:
+        webhooks.enqueue(db,hooks,"honeytoken.activated",f"{hit[0]}:{obs['event_id']}",
+                         token_id=hit[0],event_id=obs["event_id"],session_id=sid)
     db.execute("UPDATE honeytokens SET origin_session=? WHERE origin_event=?", (sid, obs["event_id"]))
     if at == last:
         db.execute("""UPDATE attack_sessions SET ua=:ua,names=:names,http=:http,
@@ -114,6 +118,7 @@ def assign(db, row, settings):
 
 def process(path, settings=None, stop=None):
     settings = settings or Settings.load()
+    hooks = webhooks.Config.load()
     done = 0
     with closing(connect(path)) as db:
         db.row_factory = sqlite3.Row
@@ -134,7 +139,7 @@ def process(path, settings=None, stop=None):
                 db.execute("SAVEPOINT assignment")
                 try:
                     if not db.execute("SELECT 1 FROM session_events WHERE event_id=?", key).fetchone():
-                        assign(db, row, settings)
+                        assign(db, row, settings, hooks)
                 except (ValueError, TypeError, KeyError, AttributeError, OverflowError,
                         sqlite3.IntegrityError) as exc:
                     db.execute("ROLLBACK TO assignment")
@@ -145,7 +150,9 @@ def process(path, settings=None, stop=None):
                 else:
                     db.execute("DELETE FROM session_jobs WHERE event_id=?", key)
                     done += 1
-        analysis.process(db, settings, stop)
+        fingerprints.process(db, settings, stop)
+        analysis.process(db, settings, stop, hooks)
+        webhooks.dispatch(db,hooks,stop)
     return done
 
 

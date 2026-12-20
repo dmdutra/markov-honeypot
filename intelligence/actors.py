@@ -86,7 +86,7 @@ def create(db, sid):
 
 def ensure_candidate(db, sid):
     if not db.execute("SELECT 1 FROM actor_sessions WHERE session_id=?", (sid,)).fetchone():
-        create(db, sid)
+        return create(db, sid)
 
 
 def edit(db, actor, data):

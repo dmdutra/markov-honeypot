@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-{% set explorer_title = 'Threat Actors' if explorer == 'actors' else 'Behavioral Fingerprints' %}
-<title>{{ explorer_title if explorer else 'Honeytokens' if tokens_page else 'Attack Sessions' if sessions_page else 'Security Overview' }} · markov-honeypot</title>
+{% set explorer_title = 'Threat Actors' if explorer == 'actors' else 'Technical Fingerprints' if explorer == 'technical' else 'Behavioral Fingerprints' %}
+<title>{{ 'Integrations' if integrations_page else explorer_title if explorer else 'Honeytokens' if tokens_page else 'Attack Sessions' if sessions_page else 'Security Overview' }} · markov-honeypot</title>
 <link rel="icon" href="/static/shield.svg">
 <link rel="stylesheet" href="/static/dashboard.css">
 <script defer src="/static/dashboard.js"></script>
-<script defer src="/static/{{ 'explorer' if explorer else 'honeytokens' if tokens_page else 'sessions' if sessions_page else 'overview' }}.js"></script>
+<script defer src="/static/{{ 'integrations' if integrations_page else 'explorer' if explorer else 'honeytokens' if tokens_page else 'sessions' if sessions_page else 'overview' }}.js"></script>
 </head>
 {% macro icon(name) -%}
 <svg aria-hidden="true" class="icon"><use href="/static/icons.svg#{{ name }}"></use></svg>
@@ -29,11 +29,11 @@
   {% for group, links in [
     ('Monitor', [('Overview','layout-dashboard','overview'),('Live Traffic','activity','traffic'),('Events','logs','events')]),
     ('Intelligence', [('Attack Sessions','layers','sessions'),('Threat Actors','users','actors'),('Fingerprints','fingerprint','fingerprints'),('Honeytokens','key-round','honeytokens')]),
-    ('System', [('Settings','settings',''),('System Health','heart-pulse','')])] %}
+    ('System', [('Integrations','network','integrations'),('Settings','settings',''),('System Health','heart-pulse','')])] %}
     <h3>{{ group }}</h3>
     {% for label, symbol, target in links %}
       {% if target %}
-      <a href="{{ '/' ~ target if target in ['sessions','honeytokens','actors','fingerprints'] else '/#' ~ target }}" title="{{ label }}" aria-label="{{ label }}">{{ icon(symbol) }}<span>{{ label }}</span></a>
+      <a href="{{ '/' ~ target if target in ['sessions','honeytokens','actors','fingerprints','integrations'] else '/#' ~ target }}" title="{{ label }}" aria-label="{{ label }}">{{ icon(symbol) }}<span>{{ label }}</span></a>
       {% else %}
       <button disabled title="Unavailable" aria-label="{{ label }} unavailable">{{ icon(symbol) }}<span>{{ label }}</span>{{ icon('lock-keyhole') }}</button>
       {% endif %}
@@ -45,7 +45,7 @@
 <div class="workspace">
 <header>
   <button id="toggle" aria-controls="sidebar" aria-label="Toggle sidebar">{{ icon('panel-left') }}</button>
-  <div class="crumb row">{{ 'Intelligence' if sessions_page or tokens_page or explorer else 'Monitor' }} {{ icon('chevron-right') }} <span id="location">Overview</span></div>
+  <div class="crumb row">{{ 'System' if integrations_page else 'Intelligence' if sessions_page or tokens_page or explorer else 'Monitor' }} {{ icon('chevron-right') }} <span id="location">Overview</span></div>
   <div class="tools row">
     <span id="live" role="status">Live</span>
     <span class="updated">Updated <time id="updated">{{ updated }}</time> UTC</span>
@@ -56,7 +56,9 @@
     <button id="refresh" aria-label="Refresh now">{{ icon('refresh-cw') }}</button>
   </div>
 </header>
-{% if explorer %}
+{% if integrations_page %}
+{% include "integrations.html" %}
+{% elif explorer %}
 {% include "explorer.html" %}
 {% elif tokens_page %}
 {% include "honeytokens.html" %}

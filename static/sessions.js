@@ -53,6 +53,7 @@ function showSession(data) {
     section("HTTP distributions", JSON.stringify({
       methods:data.method_distribution, statuses:data.status_distribution
     },null,2)));
+  panel.prepend(intelligenceLink("fingerprints/technical",data.id,"Technical signatures →"));
   if (data.detection) {
     panel.prepend(verdictPanel(data.detection),
       intelligenceLink("fingerprints",data.id,"Behavioral profile →"));

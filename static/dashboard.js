@@ -2,7 +2,8 @@
 const $ = selector => document.querySelector(selector);
 const body = document.body;
 const dialog = $("dialog");
-const explorerPage = ["/actors","/fingerprints"].includes(location.pathname);
+const integrationsPage = location.pathname === "/integrations";
+const explorerPage = ["/actors","/fingerprints","/fingerprints/technical"].includes(location.pathname);
 const tokensPage = location.pathname === "/honeytokens";
 const sessionsPage = location.pathname === "/sessions";
 const filters = $("#filters");
@@ -15,7 +16,7 @@ let searchTimer;
 function navigate() {
   const active = location.hash || "#overview";
   for (const link of document.querySelectorAll("nav a")) {
-    if ((sessionsPage || tokensPage || explorerPage) ? link.pathname === location.pathname : link.hash === active) {
+    if ((sessionsPage || tokensPage || explorerPage || integrationsPage) ? link.pathname === location.pathname.replace("/technical","") : link.hash === active) {
       link.setAttribute("aria-current", "location");
       $("#location").textContent = link.textContent;
     } else link.removeAttribute("aria-current");
@@ -79,7 +80,7 @@ async function refresh(page = $("#pager").dataset.page, changed = false) {
     const targets = ["#updated","#cards","#count","tbody","#pager"];
     if (sessionsPage) targets.push("#jobs");
     else if (tokensPage || explorerPage) targets.push("#csrf");
-    else targets.push("#automation",".summary","#traffic small",".scale",".axis");
+    else if (!integrationsPage) targets.push("#automation",".summary","#traffic small",".scale",".axis");
     for (const selector of targets) {
       const current = $(selector);
       const next = doc.querySelector(selector);

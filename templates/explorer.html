@@ -1,20 +1,27 @@
+{% set technical = explorer == 'technical' %}
 {% set actors = explorer == 'actors' %}
 <main id="explorer">
   <input type="hidden" id="csrf" value="{{ csrf }}">
   <h1>{{ explorer_title }}</h1>
-  <p>{{ 'Review direct evidence between sessions. Candidates are hypotheses, not confirmed identities.' if actors else 'Compare observed action sequences and timing. Similar behavior alone cannot identify a client.' }}</p>
+  {% if not actors %}
+  <div class="row switches"><a href="/fingerprints" {{ 'aria-current=page' if not technical }}>Behavioral</a><a href="/fingerprints/technical" {{ 'aria-current=page' if technical }}>Technical</a></div>
+  {% endif %}
+  <p>{{ 'Compare reusable HTTP characteristics across sessions. A shared signature does not establish identity.' if technical else 'Review direct evidence between sessions. Candidates are hypotheses, not confirmed identities.' if actors else 'Compare observed action sequences and timing. Similar behavior alone cannot identify a client.' }}</p>
   {% set metrics = [('suspected','Suspected actors','users'),('recent','Seen in 24 hours','clock-3'),('high','Risk ≥ 70','shield-alert'),('pending','Pending review','layers')] if actors else [('total','Profiles','fingerprint'),('eligible','Eligible samples','activity'),('insufficient','Insufficient data','clock-3'),('classified','Automation indicators','layers')] %}
+  {% if technical %}{% set metrics = [('total','Signatures','fingerprint'),('clients','HTTP clients','globe'),('agents','User-Agents','users'),('custom','Custom profiles','layers')] %}{% endif %}
   <div id="cards">
     {% for key,label,symbol in metrics %}
     {{ metric(dict(label=label,icon=symbol,tone='teal' if loop.first else 'blue',value=stats[key],trend=none)) }}
     {% endfor %}
   </div>
   <section id="events">
-    <div class="heading"><h2>{{ 'Actor inventory' if actors else 'Session profiles' }}</h2><span id="count">{{ total }}</span><small>Last observed · UTC</small></div>
+    <div class="heading"><h2>{{ 'Technical signatures' if technical else 'Actor inventory' if actors else 'Session profiles' }}</h2><span id="count">{{ total }}</span><small>Last observed · UTC</small></div>
     <form id="filters">
-      <label class="search">{{ icon('search') }}<input type="search" name="q" aria-label="Search" placeholder="{{ 'Name, IP or ID' if actors else 'Classification, IP or session ID' }}" value="{{ request.args.get('q','') }}"></label>
+      <label class="search">{{ icon('search') }}<input type="search" name="q" aria-label="Search" placeholder="{{ 'Signature, session, feature or IP' if technical else 'Name, IP or ID' if actors else 'Classification, IP or session ID' }}" value="{{ request.args.get('q','') }}"></label>
       {% set states = [('pending','Pending'),('reviewed','Reviewed'),('false_positive','False positive')] if actors else [('eligible','Eligible'),('insufficient data','Insufficient data')] %}
-      {% for name,options in [('status',[('','All states')]+states),('sort',[('','Newest'),('oldest','Oldest'),('risk','Highest risk'),('requests','Most requests')])] %}
+      {% if technical %}{% set states = [('header_names','Header names'),('http_client','HTTP client'),('user_agent','User-Agent'),('custom','Custom headers')] %}{% endif %}
+      {% set sorts = [('','Newest'),('oldest','Oldest'),('requests','Most observations')] if technical else [('','Newest'),('oldest','Oldest'),('risk','Highest risk'),('requests','Most requests')] %}
+      {% for name,options in [('status',[('','All types' if technical else 'All states')]+states),('sort',sorts)] %}
       <select name="{{ name }}" aria-label="{{ name|title }}">
         {% for value,label in options %}<option value="{{ value }}" {{ 'selected' if request.args.get(name,'')==value }}>{{ label }}</option>{% endfor %}
       </select>
@@ -24,13 +31,17 @@
     <div class="scroll"><table>
       <thead><tr>
       {% set columns = ['Actor','Review','Sessions','Client IPs','Requests','Risk'] if actors else ['Session','Client IP','Sample','Data','Classification','Score'] %}
+      {% if technical %}{% set columns = ['Signature','Type','Version','Sessions','Observations','First seen'] %}{% endif %}
       {% for label in columns + ['Last seen',''] %}<th>{{ label }}</th>{% endfor %}
       </tr></thead>
       <tbody>
         {% for item in items %}
         <tr data-item="{{ item.id }}">
           <td><button class="open" title="{{ item.id }}">{{ item.name if actors else item.id[:10] }}</button></td>
-          {% if actors %}
+          {% if technical %}
+          <td>{{ item.kind|replace('_',' ') }}</td><td>{{ item.version }}</td><td>{{ item.sessions }}</td><td>{{ item.observations }}</td>
+          <td>{{ timestamp(item.first_seen)[:19]|replace('T',' ') }}</td>
+          {% elif actors %}
           <td>{{ item.review|replace('_',' ') }}</td><td>{{ item.sessions }}</td><td>{{ item.ips }}</td>
           <td>{{ item.total }}</td><td><span class="risk {{ 'high' if item.risk >= 70 else 'medium' if item.risk else '' }}">{{ item.risk }}</span></td>
           {% else %}

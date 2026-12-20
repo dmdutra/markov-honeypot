@@ -219,7 +219,8 @@ def timeline(db, token_id, page):
     row = db.execute("SELECT activations FROM honeytokens WHERE id=?", (token_id,)).fetchone()
     if not row:
         return None
-    paging = paginate(row[0], page)
+    count = db.execute("SELECT count(*) FROM honeytoken_events WHERE token_id=?", (token_id,)).fetchone()[0]
+    paging = paginate(count, page)
     rows = db.execute("""SELECT h.event_id,h.activated,h.evidence,e.ip,e.method,e.path,
             e.status,t.client_ip,s.session_id FROM honeytoken_events h
             JOIN events e ON h.event_id=e.id

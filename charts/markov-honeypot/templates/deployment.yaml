@@ -67,6 +67,13 @@ spec:
           env:
             - name: HONEYTOKEN_TTL
               value: {{ .Values.honeytokens.ttlSeconds | quote }}
+            {{- with .Values.integrations.ingestSecret }}
+            - name: EXTERNAL_INGEST_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . | quote }}
+                  key: EXTERNAL_INGEST_KEY
+            {{- end }}
             - name: ADMIN_PASSWORD
               valueFrom:
                 secretKeyRef:
@@ -83,6 +90,11 @@ spec:
         - name: session-worker
           {{- include "markov-honeypot.container" . | nindent 10 }}
           command: ["python", "app.py", "worker"]
+          {{- with .Values.integrations.webhookSecret }}
+          envFrom:
+            - secretRef:
+                name: {{ . | quote }}
+          {{- end }}
           {{- with .Values.worker.env }}
           env:
             {{- range $key, $value := . }}

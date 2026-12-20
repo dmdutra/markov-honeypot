@@ -47,3 +47,8 @@ telemetrySecret: ""
 honeytokens:
   decoyEnabled: false
   ttlSeconds: 604800
+
+# Separate, optional existing Secrets. No keys or destinations belong in values.
+integrations:
+  ingestSecret: ""
+  webhookSecret: ""

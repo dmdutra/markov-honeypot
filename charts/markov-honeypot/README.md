@@ -18,6 +18,11 @@ The same worker computes behavioral fingerprints, actor suggestions and
 automation indicators. See [analysis settings](../../docs/analysis.md)
 for the optional worker environment variables.
 
+See [technical signatures](../../docs/fingerprints.md) and
+[integration settings](../../docs/integrations.md) for the optional
+custom header list, worker notifications and private ingestion key.
+Publish a fresh image tag before upgrading.
+
 ## Install
 
 Run from the repository root with Docker, Helm and kubectl configured for

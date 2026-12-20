@@ -38,7 +38,33 @@ function bar(label,value,maximum) {
   return line;
 }
 
+function technicalView(data) {
+  panel.append(fields({
+    ID:data.id, Type:data.kind.replaceAll("_"," "), Version:data.version,
+    "First seen":new Date(data.first_seen*1000).toISOString(),
+    "Last seen":new Date(data.last_seen*1000).toISOString(),
+    "Source IPs":data.source_ips.join(", ")
+  }));
+  const features = dataBlock("Technical characteristics",data.characteristics);
+  features.open = true;
+  const related = group("Similar signatures · Jaccard",true);
+  for (const match of data.similar) {
+    const button = element("button",match.id.slice(0,12)+" · "+match.jaccard);
+    button.onclick = () => inspect(match.id);
+    related.append(button);
+  }
+  if (!data.similar.length) related.append(element("p","No matching characteristics found."));
+  const members = group("Associated sessions",true);
+  for (const row of data.sessions) {
+    members.append(element("p",row.client+" · "+row.observations+" observations"),
+      intelligenceLink("fingerprints",row.session_id,"Behavior "+row.session_id.slice(0,10)));
+    if (row.actor_id) members.append(intelligenceLink("actors",row.actor_id,"Actor "+row.actor_id.slice(0,10)));
+  }
+  panel.append(features,related,members);
+}
+
 function profileView(data) {
+  panel.append(intelligenceLink("fingerprints/technical",data.id,"Technical signatures →"));
   const f = data.features;
   panel.append(element("h2",data.id),element("p",f.version + " · " + f.status +
     " · " + f.sample_size + " of " + data.total + " requests · minimum " + f.minimum),
@@ -192,6 +218,7 @@ async function inspect(id) {
     if (signal.aborted) return;
     panel.replaceChildren();
     if (actorsPage) actorView(data);
+    else if (data.characteristics) technicalView(data);
     else profileView(data);
   } catch {
     if (!signal.aborted) panel.textContent = "Could not load this investigation.";

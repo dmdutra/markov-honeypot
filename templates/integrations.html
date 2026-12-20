@@ -1,0 +1,33 @@
+<main id="integrations">
+  <h1>Integrations</h1>
+  <p>Download local data, check webhook delivery and inspect normalized external events.</p>
+  <div id="cards">
+    {% for key,label,symbol,tone in [('pending','Pending notifications','clock-3','blue'),('delivered','Delivered','network','teal'),('failed','Failed','shield-alert','amber')] %}
+    {{ metric(dict(label=label,icon=symbol,tone=tone,value=delivery.get(key,0),trend=none)) }}
+    {% endfor %}
+  </div>
+  <section>
+    <div class="heading"><h2>Local exports</h2><small>All time · Sanitized summaries · Up to 5,000 records per file</small></div>
+    <form id="download">
+      <label>Dataset<select name="dataset">{% for name in datasets %}<option value="{{ name }}">{{ name|capitalize }}</option>{% endfor %}</select></label>
+      <label>Format<select name="format">{% for name in formats %}<option value="{{ name }}">{{ name|upper }}</option>{% endfor %}</select></label>
+      <label>Offset<input name="offset" type="number" min="0" value="0" required></label>
+      <button>Download</button>
+    </form>
+  </section>
+  <section id="events">
+    <div class="heading"><h2>External events</h2><span id="count">{{ total }}</span><small>Ingestion {{ 'enabled' if ingestion_enabled else 'disabled' }} · UTC</small></div>
+    <form id="filters"><label class="search">{{ icon('search') }}<input type="search" name="q" aria-label="Search external events" placeholder="Source, ID or category" value="{{ request.args.get('q','') }}"></label><button type="reset">Clear</button></form>
+    <div class="scroll"><table><thead><tr>
+    {% for label in ['Observed','Source','External ID','Category','Severity','IP address'] %}<th>{{ label }}</th>{% endfor %}
+    </tr></thead><tbody>
+    {% for event in events %}
+      <tr><td>{{ timestamp(event.observed)[:19]|replace('T',' ') }}</td><td>{{ event.source }}</td><td>{{ event.external_id }}</td><td>{{ event.category }}</td><td>{{ event.severity }}</td><td>{{ event.ip or '—' }}</td></tr>
+    {% else %}<tr><td class="empty" colspan="6">No external events in this range.</td></tr>{% endfor %}
+    </tbody></table></div>
+    <div id="pager" class="row" data-page="{{ page }}">Page {{ page }} of {{ pages }}
+      <button data-page="{{ page-1 }}" aria-label="Previous page" {{ 'disabled' if page==1 }}>{{ icon('chevron-left') }}</button>
+      <button data-page="{{ page+1 }}" aria-label="Next page" {{ 'disabled' if page==pages }}>{{ icon('chevron-right') }}</button>
+    </div>
+  </section>
+</main>

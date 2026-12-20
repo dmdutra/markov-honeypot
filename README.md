@@ -38,6 +38,12 @@ to review suggested relationships and manage candidate groups. The session
 worker handles both pages. See [analysis and validation](docs/analysis.md)
 for configuration, limitations and the private API.
 
+The [Technical tab](docs/fingerprints.md) indexes reusable client, header
+and User-Agent signatures. **System → Integrations** provides JSON, JSONL
+and CSV downloads. See [integrations and retention](docs/integrations.md)
+for the optional authenticated import API, signed webhooks and explicit
+batched cleanup. External connectivity is disabled by default.
+
 ## Generate events
 
 Run any of these examples in a separate terminal.

@@ -13,7 +13,8 @@ from time import perf_counter
 
 from flask import Blueprint, Flask, Response, abort, g, render_template, request
 
-from intelligence import analysis, explorer, honeytokens, queries, token_admin, worker
+from intelligence import analysis, explorer, fingerprints, honeytokens, queries, retention, token_admin, worker
+from integrations import webhooks, admin as integration_admin
 from telemetry import storage
 from telemetry.collector import collect
 from telemetry.config import load_policy
@@ -56,6 +57,9 @@ def initialize():
         worker.migrate(db)
         honeytokens.migrate(db)
         analysis.migrate(db)
+        fingerprints.migrate(db)
+        webhooks.migrate(db)
+        integration_admin.migrate(db)
 
 
 @api.before_request
@@ -194,6 +198,8 @@ def error(exc):
 
 @admin.before_request
 def authenticate():
+    if request.endpoint == "integrations.ingest":
+        return integration_admin.authorize()
     auth = request.authorization
     if not (
         auth
@@ -328,7 +334,7 @@ def event_page(db, start, end):
         if value := request.args.get(field):
             clauses.append(field + " = ?")
             args.append(value)
-    if request.args.get("filter") == "alerts":
+    if request.args.get("filter") == "alerts" or request.endpoint == "intelligence.detections":
         clauses.append("signal != ''")
     where = " AND ".join(clauses)
     total = db.execute(f"SELECT count(*) FROM events WHERE {where}", args).fetchone()[0]
@@ -354,6 +360,7 @@ def time_window(now):
     return period, minutes, interval, start, end
 
 
+@intelligence.get("/detections", endpoint="detections")
 @intelligence.get("/events")
 def event_list():
     period, _, _, start, end = time_window(datetime.now(timezone.utc))
@@ -405,6 +412,7 @@ def session_events(sid):
 
 
 admin.register_blueprint(intelligence)
+admin.register_blueprint(integration_admin.routes(lambda: DB, RANGES))
 admin.register_blueprint(explorer.routes(lambda: DB, RANGES))
 admin.register_blueprint(token_admin.routes(lambda: DB, RANGES))
 
@@ -432,11 +440,13 @@ def dashboard():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("service", choices=["api", "admin", "worker", "process-once"])
+    parser.add_argument("service", choices=["api", "admin", "worker", "process-once", "prune"])
     service = parser.parse_args().service
     initialize()
     logging.getLogger("werkzeug").setLevel(logging.WARNING)
-    if service == "worker":
+    if service == "prune":
+        print(retention.prune(DB, int(os.getenv("RETENTION_DAYS", 0)), int(os.getenv("RETENTION_BATCH", 100))))
+    elif service == "worker":
         worker.run(DB)
     elif service == "process-once":
         print(f"Processed {worker.process(DB)} events")

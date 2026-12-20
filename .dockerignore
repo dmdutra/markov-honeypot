@@ -12,3 +12,6 @@
 
 !intelligence/
 !intelligence/*.py
+
+!integrations/
+!integrations/*.py

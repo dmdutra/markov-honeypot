@@ -9,7 +9,7 @@ from flask import Blueprint, abort, render_template, request
 
 from telemetry.storage import connect
 
-from . import actors, queries
+from . import actors, fingerprints, queries
 from .token_admin import csrf, mutation
 
 MEMBERS = """FROM threat_actors a JOIN actor_sessions m ON m.actor_id=a.id
@@ -25,6 +25,8 @@ PROFILES = """SELECT p.session_id id,p.classification,s.last_seen,s.first_seen,
 
 
 def inventory(db, kind, start, now, filters, page):
+    if kind == "technical":
+        return fingerprints.inventory(db,start,filters,page)
     is_actor = kind == "actors"
     params = {
         "start": start,
@@ -214,8 +216,9 @@ def routes(database, ranges):
 
     @bp.get("/actors")
     @bp.get("/fingerprints")
+    @bp.get("/fingerprints/technical")
     def page():
-        kind = request.path[1:]
+        kind = request.path.split("/")[-1]
         return render_template(
             "index.html",
             explorer=kind,
@@ -226,8 +229,14 @@ def routes(database, ranges):
 
     @bp.get("/api/intelligence/actors")
     @bp.get("/api/intelligence/fingerprints")
+    @bp.get("/api/intelligence/fingerprints/technical")
     def index():
         return listing(request.path.split("/")[-1])
+
+    @bp.get("/api/intelligence/fingerprints/technical/<fid>")
+    def technical(fid):
+        with queries.snapshot(database()) as db:
+            return fingerprints.detail(db,fid) or abort(404)
 
     @bp.get("/api/intelligence/fingerprints/<sid>")
     def fingerprint(sid):

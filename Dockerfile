@@ -7,6 +7,7 @@ RUN pip install --no-cache-dir -r requirements.txt 'gunicorn==26.2.0' \
 COPY app.py wsgi.py ./
 COPY telemetry/ telemetry/
 COPY intelligence/ intelligence/
+COPY integrations/ integrations/
 COPY templates/ templates/
 COPY static/ static/
 USER 10001:10001
