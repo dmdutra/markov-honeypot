@@ -206,6 +206,10 @@ def detail(db, token_id, now):
     result["sessions"] = [r[0] for r in db.execute("""SELECT DISTINCT s.session_id
         FROM honeytoken_events h JOIN session_events s USING(event_id)
         WHERE h.token_id=? ORDER BY s.session_id LIMIT 100""", (token_id,))]
+    result["actors"] = [r[0] for r in db.execute("""SELECT actor_id FROM actor_sessions
+        WHERE session_id=? UNION SELECT m.actor_id FROM honeytoken_events h
+        JOIN session_events se USING(event_id) JOIN actor_sessions m USING(session_id)
+        WHERE h.token_id=? LIMIT 100""",(result["origin_session"],token_id))]
     return result
 
 

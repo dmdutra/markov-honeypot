@@ -39,6 +39,16 @@ spec:
         - name: api
           {{- include "markov-honeypot.container" . | nindent 10 }}
           args: ["--bind", "0.0.0.0:8080", "wsgi:api"]
+          env:
+            - name: HONEYTOKEN_DECOY
+              value: {{ ternary "1" "0" .Values.honeytokens.decoyEnabled | quote }}
+            - name: HONEYTOKEN_TTL
+              value: {{ .Values.honeytokens.ttlSeconds | quote }}
+          {{- with .Values.telemetrySecret }}
+          envFrom:
+            - secretRef:
+                name: {{ . | quote }}
+          {{- end }}
           ports:
             - name: api
               containerPort: 8080
@@ -55,6 +65,8 @@ spec:
           {{- include "markov-honeypot.container" . | nindent 10 }}
           args: ["--bind", "127.0.0.1:8081", "wsgi:dashboard()"]
           env:
+            - name: HONEYTOKEN_TTL
+              value: {{ .Values.honeytokens.ttlSeconds | quote }}
             - name: ADMIN_PASSWORD
               valueFrom:
                 secretKeyRef:
@@ -67,6 +79,20 @@ spec:
             periodSeconds: 15
           resources:
             {{- toYaml .Values.resources.admin | nindent 12 }}
+        {{- if .Values.worker.enabled }}
+        - name: session-worker
+          {{- include "markov-honeypot.container" . | nindent 10 }}
+          command: ["python", "app.py", "worker"]
+          {{- with .Values.worker.env }}
+          env:
+            {{- range $key, $value := . }}
+            - name: {{ $key | quote }}
+              value: {{ $value | quote }}
+            {{- end }}
+          {{- end }}
+          resources:
+            {{- toYaml .Values.resources.worker | nindent 12 }}
+        {{- end }}
       volumes:
         - name: database
           persistentVolumeClaim:

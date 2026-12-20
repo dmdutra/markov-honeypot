@@ -2,6 +2,9 @@
 const $ = selector => document.querySelector(selector);
 const body = document.body;
 const dialog = $("dialog");
+const explorerPage = ["/actors","/fingerprints"].includes(location.pathname);
+const tokensPage = location.pathname === "/honeytokens";
+const sessionsPage = location.pathname === "/sessions";
 const filters = $("#filters");
 const mobile = matchMedia("(max-width:960px)");
 let automatic = true;
@@ -12,7 +15,7 @@ let searchTimer;
 function navigate() {
   const active = location.hash || "#overview";
   for (const link of document.querySelectorAll("nav a")) {
-    if (link.hash === active) {
+    if ((sessionsPage || tokensPage || explorerPage) ? link.pathname === location.pathname : link.hash === active) {
       link.setAttribute("aria-current", "location");
       $("#location").textContent = link.textContent;
     } else link.removeAttribute("aria-current");
@@ -54,7 +57,7 @@ async function refresh(page = $("#pager").dataset.page, changed = false) {
   const controller = new AbortController();
   pending = controller;
   const timeout = setTimeout(() => controller.abort(), 15000);
-  const url = new URL("/", location.origin);
+  const url = new URL(location.pathname, location.origin);
   for (const [name,value] of new FormData(filters)) {
     if (value) url.searchParams.set(name, value);
   }
@@ -73,7 +76,11 @@ async function refresh(page = $("#pager").dataset.page, changed = false) {
     history.replaceState(null, "", url);
     const focused = document.activeElement;
     const focusIndex = [...document.querySelectorAll(".open, #pager button")].indexOf(focused);
-    for (const selector of ["#updated","#cards","#count","tbody","#pager",".summary","#traffic small",".scale",".axis"]) {
+    const targets = ["#updated","#cards","#count","tbody","#pager"];
+    if (sessionsPage) targets.push("#jobs");
+    else if (tokensPage || explorerPage) targets.push("#csrf");
+    else targets.push("#automation",".summary","#traffic small",".scale",".axis");
+    for (const selector of targets) {
       const current = $(selector);
       const next = doc.querySelector(selector);
       if (!current.isEqualNode(next)) current.replaceWith(next);
@@ -84,7 +91,7 @@ async function refresh(page = $("#pager").dataset.page, changed = false) {
     }
     const plot = $(".plot");
     const nextPlot = doc.querySelector(".plot");
-    if (!plot.isEqualNode(nextPlot)) {
+    if (plot && !plot.isEqualNode(nextPlot)) {
       hideTip();
       plot.replaceChildren(...nextPlot.children);
     }
@@ -125,32 +132,10 @@ filters.onreset = e => {
 };
 schedule();
 
-const tooltip = $("#tooltip");
-const plot = $(".plot");
-function hideTip() {
-  tooltip.hidden = true;
-  $(".selected")?.classList.remove("selected");
-}
-function showTip(bucket) {
-  hideTip();
-  if (!bucket) return;
-  bucket.classList.add("selected");
-  tooltip.textContent = bucket.dataset.tip;
-  tooltip.hidden = false;
-  const rect = bucket.getBoundingClientRect();
-  tooltip.style.left = Math.max(4, Math.min(innerWidth - tooltip.offsetWidth - 4, rect.left - tooltip.offsetWidth/2)) + "px";
-  tooltip.style.top = Math.max(4, rect.top - tooltip.offsetHeight - 4) + "px";
-}
-plot.onpointermove = e => showTip(e.target.closest(".bucket"));
-plot.onpointerleave = plot.onblur = hideTip;
-plot.onfocus = () => showTip(plot.lastElementChild);
-plot.onkeydown = e => {
-  const selected = $(".selected") || plot.lastElementChild;
-  if (e.key === "ArrowLeft") showTip(selected.previousElementSibling || selected);
-  if (e.key === "ArrowRight") showTip(selected.nextElementSibling || selected);
-  if (e.key === "Escape") hideTip();
-};
-window.addEventListener("scroll",hideTip);
+$("#events").addEventListener("click", e => {
+  const button = e.target.closest("button[data-page]");
+  if (button) refresh(button.dataset.page,true);
+});
 
 function element(tag, text, className = "") {
   const node = document.createElement(tag);
@@ -158,41 +143,23 @@ function element(tag, text, className = "") {
   node.className = className;
   return node;
 }
-function investigate(event) {
-  $("#event-id").textContent = "Event #" + event.id;
-  $("#fields").replaceChildren();
-  const fields = {created:"Time (UTC)", ip:"Source IP", method:"Method", path:"Request path", status:"HTTP status"};
-  for (const [key,label] of Object.entries(fields)) {
-    $("#fields").append(element("dt",label), element("dd",event[key]));
-  }
-  $("#rule").textContent = event.signal || "No detection rule matched.";
-  const pre = $("pre");
-  pre.replaceChildren("{\n");
-  const entries = Object.entries(event);
-  entries.forEach(([key,value],index) => {
-    pre.append("  ", element("span",JSON.stringify(key),"key"), ": ",
-      element("span", JSON.stringify(value), typeof value === "string" ? "string" : "numeric"),
-      index === entries.length-1 ? "\n}" : ",\n");
-  });
-  $("#copy span").textContent = "Copy JSON";
-  dialog.showModal();
-  dialog.scrollTop = 0;
+
+function intelligenceLink(page,id,label) {
+  const link = element("a",label || id.slice(0,10),"session-link");
+  link.href = "/" + page + "?q=" + encodeURIComponent(id);
+  return link;
 }
-$("#events").onclick = e => {
-  const row = e.target.closest("tr[data-event]");
-  const button = e.target.closest("button[data-page]");
-  if (row) investigate(JSON.parse(row.dataset.event));
-  if (button) refresh(button.dataset.page,true);
-};
-dialog.onclick = e => {
-  if (e.clientX < dialog.getBoundingClientRect().left) dialog.close();
-};
-$("#copy").onclick = async () => {
-  try {
-    await navigator.clipboard.writeText($("pre").textContent);
-    $("#copy span").textContent = "Copied";
-  } catch {
-    window.getSelection().selectAllChildren($("pre"));
-    $("#copy span").textContent = "Selected · copy manually";
+
+function verdictPanel(data) {
+  const box = document.createElement("details");
+  box.open = true;
+  box.append(element("summary",data.classification + " · " + data.score + "/100"),
+    element("p",data.version + " · " + data.sample_size + " requests · Heuristic only. No verified AI attribution."));
+  for (const [label,items] of [["Supporting indicators",data.supporting],["Counterevidence",data.contradictory]]) {
+    box.append(element("h2",label));
+    const list = document.createElement("ul");
+    for (const item of items.length ? items : ["None recorded"]) list.append(element("li",item));
+    box.append(list);
   }
-};
+  return box;
+}

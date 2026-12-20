@@ -22,7 +22,7 @@ def origin(value):
         if url.scheme not in {"http", "https"} or not url.hostname:
             return MASK
         host = url.hostname
-        if not re.fullmatch(r"[a-z0-9.:_-]+", host, re.I):
+        if CREDENTIAL.search(host) or not re.fullmatch(r"[a-z0-9.:_-]+", host, re.I):
             return MASK
         if ":" in host:
             host = f"[{host}]"

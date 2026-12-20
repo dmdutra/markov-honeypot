@@ -1,0 +1,50 @@
+{% set actors = explorer == 'actors' %}
+<main id="explorer">
+  <input type="hidden" id="csrf" value="{{ csrf }}">
+  <h1>{{ explorer_title }}</h1>
+  <p>{{ 'Review direct evidence between sessions. Candidates are hypotheses, not confirmed identities.' if actors else 'Compare observed action sequences and timing. Similar behavior alone cannot identify a client.' }}</p>
+  {% set metrics = [('suspected','Suspected actors','users'),('recent','Seen in 24 hours','clock-3'),('high','Risk ≥ 70','shield-alert'),('pending','Pending review','layers')] if actors else [('total','Profiles','fingerprint'),('eligible','Eligible samples','activity'),('insufficient','Insufficient data','clock-3'),('classified','Automation indicators','layers')] %}
+  <div id="cards">
+    {% for key,label,symbol in metrics %}
+    {{ metric(dict(label=label,icon=symbol,tone='teal' if loop.first else 'blue',value=stats[key],trend=none)) }}
+    {% endfor %}
+  </div>
+  <section id="events">
+    <div class="heading"><h2>{{ 'Actor inventory' if actors else 'Session profiles' }}</h2><span id="count">{{ total }}</span><small>Last observed · UTC</small></div>
+    <form id="filters">
+      <label class="search">{{ icon('search') }}<input type="search" name="q" aria-label="Search" placeholder="{{ 'Name, IP or ID' if actors else 'Classification, IP or session ID' }}" value="{{ request.args.get('q','') }}"></label>
+      {% set states = [('pending','Pending'),('reviewed','Reviewed'),('false_positive','False positive')] if actors else [('eligible','Eligible'),('insufficient data','Insufficient data')] %}
+      {% for name,options in [('status',[('','All states')]+states),('sort',[('','Newest'),('oldest','Oldest'),('risk','Highest risk'),('requests','Most requests')])] %}
+      <select name="{{ name }}" aria-label="{{ name|title }}">
+        {% for value,label in options %}<option value="{{ value }}" {{ 'selected' if request.args.get(name,'')==value }}>{{ label }}</option>{% endfor %}
+      </select>
+      {% endfor %}
+      <button type="reset">Clear</button>
+    </form>
+    <div class="scroll"><table>
+      <thead><tr>
+      {% set columns = ['Actor','Review','Sessions','Client IPs','Requests','Risk'] if actors else ['Session','Client IP','Sample','Data','Classification','Score'] %}
+      {% for label in columns + ['Last seen',''] %}<th>{{ label }}</th>{% endfor %}
+      </tr></thead>
+      <tbody>
+        {% for item in items %}
+        <tr data-item="{{ item.id }}">
+          <td><button class="open" title="{{ item.id }}">{{ item.name if actors else item.id[:10] }}</button></td>
+          {% if actors %}
+          <td>{{ item.review|replace('_',' ') }}</td><td>{{ item.sessions }}</td><td>{{ item.ips }}</td>
+          <td>{{ item.total }}</td><td><span class="risk {{ 'high' if item.risk >= 70 else 'medium' if item.risk else '' }}">{{ item.risk }}</span></td>
+          {% else %}
+          <td>{{ item.client }}</td><td>{{ item.samples }} / {{ item.total }}</td><td>{{ item.status }}</td>
+          <td>{{ item.classification }}</td><td>{{ item.score }}</td>
+          {% endif %}
+          <td>{{ timestamp(item.last_seen)[:19]|replace('T',' ') }}</td><td>{{ icon('chevron-right') }}</td>
+        </tr>
+        {% else %}<tr><td colspan="8" class="empty">No results. Check the time range, filters and worker status.</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+    <div id="pager" class="row" data-page="{{ page }}">Page {{ page }} of {{ pages }}
+      <button data-page="{{ page-1 }}" aria-label="Previous page" {{ 'disabled' if page==1 }}>{{ icon('chevron-left') }}</button>
+      <button data-page="{{ page+1 }}" aria-label="Next page" {{ 'disabled' if page==pages }}>{{ icon('chevron-right') }}</button>
+    </div>
+  </section>
+</main>

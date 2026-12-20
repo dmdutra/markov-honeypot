@@ -26,10 +26,24 @@ persistence:
   storageClass: ""
   size: 5Gi
 
+worker:
+  enabled: true
+  env: {}
+
 resources:
+  worker:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 500m, memory: 192Mi}
   api:
     requests: {cpu: 100m, memory: 96Mi}
     limits: {cpu: 500m, memory: 256Mi}
   admin:
     requests: {cpu: 50m, memory: 96Mi}
     limits: {cpu: 500m, memory: 256Mi}
+
+# Optional dedicated Secret with telemetry environment variables for the API only.
+telemetrySecret: ""
+
+honeytokens:
+  decoyEnabled: false
+  ttlSeconds: 604800

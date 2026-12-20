@@ -55,26 +55,41 @@ class MonitorTest(unittest.TestCase):
             ("/unknown-route", ""), ("/login", "Prompt injection")
         ])
 
-    def test_request_history(self):
-        now = app.datetime(2026, 12, 20, 0, 15, 34, tzinfo=app.timezone.utc)
+    def test_traffic(self):
+        end = app.datetime(2026, 12, 20, 0, 16, tzinfo=app.timezone.utc)
+        start = end - app.timedelta(hours=1)
         with app.closing(app.sqlite3.connect(app.DB)) as db:
-            db.executemany("INSERT INTO events(created) VALUES (?)", [
-                ("2026-12-19 23:15:59",), ("2026-12-19 23:16:00",),
-                ("2026-12-20 00:15:00",), ("2026-12-20 00:15:20",),
+            db.executemany("INSERT INTO events(created,signal) VALUES (?,?)", [
+                ("2026-12-19 23:15:59", ""), ("2026-12-19 23:16:00", ""),
+                ("2026-12-20 00:15:00", "File probing"), ("2026-12-20 00:15:20", ""),
+                ("2026-12-20 00:16:00", ""),
             ])
-            history = app.request_history(db, now)
-        self.assertEqual(len(history), 60)
-        self.assertEqual(history[:2], [("23:16", 1), ("23:17", 0)])
-        self.assertEqual(history[-1], ("00:15", 2))
-        page = self.admin.get("/", auth=("admin", "test")).text
-        self.assertEqual(page.count('class="bucket"'), 60)
-        self.assertEqual(page.count("<dd>0</dd>"), 3)
+            series, step, summary = app.traffic(db, start, end, 60, 1)
+            self.assertEqual(len(series), 60)
+            self.assertEqual(series[0]["time"], "23:16")
+            self.assertEqual(series[-1]["normal"], 1)
+            self.assertEqual(series[-1]["flagged"], 1)
+            self.assertEqual(summary, dict(Min=0, Max=2, Avg=0.05, Current=2))
+            grouped, _, grouped_summary = app.traffic(db, start, end, 60, 5)
+            self.assertEqual(grouped_summary, summary)
+            self.assertEqual(grouped[-1]["rate"], 0.4)
 
-    def test_chart_summary(self):
-        history = [("00:00", 3)] * 58 + [("00:58", 123), ("00:59", 12)]
-        with patch.object(app, "request_history", return_value=history):
-            page = self.admin.get("/", auth=("admin", "test")).text
-        self.assertIn("<dt>Min</dt><dd>3</dd>", page)
-        self.assertIn("<dt>Max</dt><dd>123</dd>", page)
-        self.assertIn("<dt>Current</dt><dd>12</dd>", page)
-        self.assertIn('title="00:58 UTC · 123 requests"', page)
+    def test_ranges_and_assets(self):
+        for period, count in [("15m",15), ("1h",60), ("6h",72), ("24h",96), ("7d",168), ("bad",60)]:
+            page = self.admin.get("/?range=" + period, auth=("admin", "test")).text
+            self.assertEqual(page.count('class="bucket"'), count)
+            self.assertIn("<dt>Current</dt><dd>0</dd>", page)
+        self.assertEqual(self.admin.get("/static/dashboard.js").status_code, 401)
+        self.assertEqual(self.api.get("/static/dashboard.js").status_code, 404)
+
+    def test_event_filters_and_pages(self):
+        for _ in range(26):
+            self.api.get("/unknown")
+        self.api.post("/login")
+        def page(query):
+            return self.admin.get("/?" + query, auth=("admin", "test")).text
+        self.assertEqual(page("page=2").count("data-event="), 2)
+        self.assertEqual(page("filter=alerts").count("data-event="), 1)
+        self.assertEqual(page("q=LOG&method=POST&status=401").count("data-event="), 1)
+        self.assertEqual(page("q=127.0.0.1&method=GET&status=404").count("data-event="), 25)
+        self.assertNotIn("data-event=", page("q=%25"))

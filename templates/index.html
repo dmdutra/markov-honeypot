@@ -3,10 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Security Overview · markov-honeypot</title>
+{% set explorer_title = 'Threat Actors' if explorer == 'actors' else 'Behavioral Fingerprints' %}
+<title>{{ explorer_title if explorer else 'Honeytokens' if tokens_page else 'Attack Sessions' if sessions_page else 'Security Overview' }} · markov-honeypot</title>
 <link rel="icon" href="/static/shield.svg">
 <link rel="stylesheet" href="/static/dashboard.css">
 <script defer src="/static/dashboard.js"></script>
+<script defer src="/static/{{ 'explorer' if explorer else 'honeytokens' if tokens_page else 'sessions' if sessions_page else 'overview' }}.js"></script>
 </head>
 {% macro icon(name) -%}
 <svg aria-hidden="true" class="icon"><use href="/static/icons.svg#{{ name }}"></use></svg>
@@ -22,16 +24,16 @@
 {% endmacro %}
 <body>
 <aside id="sidebar">
-  <a class="brand" href="#overview">{{ icon('shield-check') }}<span>markov-honeypot</span></a>
+  <a class="brand" href="/#overview">{{ icon('shield-check') }}<span>markov-honeypot</span></a>
   <nav aria-label="Main navigation">
   {% for group, links in [
     ('Monitor', [('Overview','layout-dashboard','overview'),('Live Traffic','activity','traffic'),('Events','logs','events')]),
-    ('Intelligence', [('Attack Sessions','layers',''),('Threat Actors','users',''),('Fingerprints','fingerprint',''),('Honeytokens','key-round','')]),
+    ('Intelligence', [('Attack Sessions','layers','sessions'),('Threat Actors','users','actors'),('Fingerprints','fingerprint','fingerprints'),('Honeytokens','key-round','honeytokens')]),
     ('System', [('Settings','settings',''),('System Health','heart-pulse','')])] %}
     <h3>{{ group }}</h3>
     {% for label, symbol, target in links %}
       {% if target %}
-      <a href="#{{ target }}" title="{{ label }}" aria-label="{{ label }}">{{ icon(symbol) }}<span>{{ label }}</span></a>
+      <a href="{{ '/' ~ target if target in ['sessions','honeytokens','actors','fingerprints'] else '/#' ~ target }}" title="{{ label }}" aria-label="{{ label }}">{{ icon(symbol) }}<span>{{ label }}</span></a>
       {% else %}
       <button disabled title="Unavailable" aria-label="{{ label }} unavailable">{{ icon(symbol) }}<span>{{ label }}</span>{{ icon('lock-keyhole') }}</button>
       {% endif %}
@@ -43,7 +45,7 @@
 <div class="workspace">
 <header>
   <button id="toggle" aria-controls="sidebar" aria-label="Toggle sidebar">{{ icon('panel-left') }}</button>
-  <div class="crumb row">Monitor {{ icon('chevron-right') }} <span id="location">Overview</span></div>
+  <div class="crumb row">{{ 'Intelligence' if sessions_page or tokens_page or explorer else 'Monitor' }} {{ icon('chevron-right') }} <span id="location">Overview</span></div>
   <div class="tools row">
     <span id="live" role="status">Live</span>
     <span class="updated">Updated <time id="updated">{{ updated }}</time> UTC</span>
@@ -54,10 +56,24 @@
     <button id="refresh" aria-label="Refresh now">{{ icon('refresh-cw') }}</button>
   </div>
 </header>
+{% if explorer %}
+{% include "explorer.html" %}
+{% elif tokens_page %}
+{% include "honeytokens.html" %}
+{% elif sessions_page %}
+{% include "sessions.html" %}
+{% else %}
 <main id="overview">
 <h1>Security Overview</h1>
 <p>Monitor API activity, investigate suspicious requests, and identify emerging threats.</p>
 <div id="cards">{% for card in cards %}{{ metric(card) }}{% endfor %}</div>
+<section id="automation" class="heading">
+  <h2>Automation indicators</h2>
+  {% for label,count in automation.classifications.items() %}
+    <a href="/fingerprints?range={{ period }}&amp;q={{ label|urlencode }}">{{ label }} · {{ count }}</a>
+  {% else %}<small>No session profiles in this range</small>{% endfor %}
+  <small>{{ automation.pending }} pending · {{ automation.errors }} with errors</small>
+</section>
 <section id="traffic">
   <div class="heading">
     <h2>Requests per Minute</h2>
@@ -121,19 +137,33 @@
   </div>
 </section>
 </main>
+{% endif %}
 </div>
 <div id="tooltip" hidden role="tooltip"></div>
 <dialog aria-labelledby="detail-title">
-  <div class="heading"><h2 id="detail-title">Event investigation</h2><form method="dialog"><button aria-label="Close">{{ icon('x') }}</button></form></div>
+  <div class="heading"><h2 id="detail-title">{{ explorer_title if explorer else 'Honeytoken' if tokens_page else 'Session investigation' if sessions_page else 'Event investigation' }}</h2><form method="dialog"><button aria-label="Close">{{ icon('x') }}</button></form></div>
   <div class="details">
+    {% if explorer %}
+    <div id="investigation"></div>
+    {% elif tokens_page %}
+    <div id="token-content"></div>
+    <p id="token-message" role="alert"></p>
+    <div id="token-history"></div>
+    {% elif sessions_page %}
+    <div id="session-detail"></div>
+    <div id="timeline"></div>
+    {% else %}
     <h2 id="event-id"></h2>
     <details open><summary>Request details</summary><dl id="fields"></dl></details>
     <details open><summary>Detection</summary><p id="rule"></p></details>
+    <p id="telemetry-state" role="status"></p>
+    <div id="telemetry"></div>
     <details open><summary>Event JSON</summary>
       <button id="copy">{{ icon('copy') }}<span>Copy JSON</span></button>
-      <pre></pre>
+      <pre id="event-json"></pre>
     </details>
-    <p>Query parameters, headers, bodies, severity and session data are not recorded.</p>
+    <p>Header names and values reflect the WSGI view. Some values may be combined, redacted or omitted.</p>
+    {% endif %}
   </div>
 </dialog>
 </body>

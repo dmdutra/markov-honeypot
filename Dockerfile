@@ -5,6 +5,8 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt 'gunicorn==26.2.0' \
     && mkdir instance && chown 10001:10001 instance
 COPY app.py wsgi.py ./
+COPY telemetry/ telemetry/
+COPY intelligence/ intelligence/
 COPY templates/ templates/
 COPY static/ static/
 USER 10001:10001

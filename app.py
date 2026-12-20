@@ -1,4 +1,5 @@
 import logging
+import json
 import math
 import argparse
 import os
@@ -12,7 +13,7 @@ from time import perf_counter
 
 from flask import Blueprint, Flask, Response, abort, g, render_template, request
 
-from intelligence import honeytokens, queries, token_admin, worker
+from intelligence import analysis, explorer, honeytokens, queries, token_admin, worker
 from telemetry import storage
 from telemetry.collector import collect
 from telemetry.config import load_policy
@@ -54,6 +55,7 @@ def initialize():
         storage.migrate(db)
         worker.migrate(db)
         honeytokens.migrate(db)
+        analysis.migrate(db)
 
 
 @api.before_request
@@ -387,6 +389,11 @@ def sessions_api():
 def session_detail(sid):
     with queries.snapshot(DB) as db:
         result = queries.detail(db, sid, datetime.now(timezone.utc).timestamp())
+        if result:
+            row = db.execute("""SELECT p.detection,m.actor_id FROM behavioral_profiles p
+                LEFT JOIN actor_sessions m USING(session_id) WHERE p.session_id=?""",(sid,)).fetchone()
+            if row:
+                result.update(detection=json.loads(row[0]),actor_id=row[1])
     return result or abort(404)
 
 
@@ -398,6 +405,7 @@ def session_events(sid):
 
 
 admin.register_blueprint(intelligence)
+admin.register_blueprint(explorer.routes(lambda: DB, RANGES))
 admin.register_blueprint(token_admin.routes(lambda: DB, RANGES))
 
 
@@ -410,11 +418,12 @@ def dashboard():
         db.execute("BEGIN")
         series, step, summary = traffic(db, start, end, minutes, interval)
         cards = metrics(db, start, end, series, interval)
+        automation = explorer.overview(db,start.timestamp(),end.timestamp())
         results = event_page(db, start, end)
         options = db.execute("""SELECT DISTINCT method, status FROM events
                                 WHERE created >= ? AND created < ?""", (stamp(start), stamp(end))).fetchall()
     return render_template(
-        "index.html", updated=now.strftime("%H:%M:%S"), ranges=RANGES, period=period,
+        "index.html", automation=automation, updated=now.strftime("%H:%M:%S"), ranges=RANGES, period=period,
         interval=interval, series=series, step=step, summary=summary, cards=cards,
         methods=sorted({r["method"] for r in options if r["method"]}),
         statuses=sorted({r["status"] for r in options if r["status"]}), **results

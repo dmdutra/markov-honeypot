@@ -1,0 +1,55 @@
+<main id="sessions">
+  <h1>Attack Sessions</h1>
+  <p>Investigate related requests. A session represents a correlation hypothesis.</p>
+  <div id="cards">
+    {% for key, label, symbol, tone in [
+      ('total','Total sessions','layers','teal'), ('active','Active sessions','activity','blue'),
+      ('flagged','Flagged sessions','shield-alert','amber'), ('average_seconds','Avg duration (s)','clock-3','teal')] %}
+      {{ metric(dict(label=label,icon=symbol,tone=tone,value=stats[key],trend=none)) }}
+    {% endfor %}
+  </div>
+  <section id="events">
+    <div class="heading"><h2>Session explorer</h2><span id="count">{{ total }}</span>
+      <small id="jobs">{{ jobs.pending }} pending · {{ jobs.failed }} failed</small>
+    </div>
+    <form id="filters">
+      <label class="search">{{ icon('search') }}<input type="search" name="q" placeholder="ID, IP, instance, agent or fingerprint" aria-label="Search sessions" value="{{ request.args.get('q','') }}"></label>
+      {% for key,label in [('ip','Client IP'),('ua','User-Agent'),('fingerprint','Fingerprint')] %}
+      <input name="{{ key }}" placeholder="{{ label }}" aria-label="{{ label }}" value="{{ request.args.get(key,'') }}">
+      {% endfor %}
+      {% for key,choices in [('status',[('','All states'),('active','Active'),('idle','Idle'),('closed','Closed')]),
+                              ('sort',[('','Newest'),('oldest','Oldest'),('risk','Highest risk'),('requests','Most requests')])] %}
+      <select name="{{ key }}" aria-label="{{ key|title }}">
+        {% for value,label in choices %}<option value="{{ value }}" {{ 'selected' if request.args.get(key,'')==value }}>{{ label }}</option>{% endfor %}
+      </select>
+      {% endfor %}
+      {% for key,label in [('min_risk','Min risk'),('max_risk','Max risk')] %}
+      <input name="{{ key }}" type="number" min="0" max="100" placeholder="{{ label }}" aria-label="{{ label }}" value="{{ request.args.get(key,'') }}">
+      {% endfor %}
+      <button type="reset">Clear</button>
+    </form>
+    <div class="scroll">
+      <table>
+        <thead><tr>{% for label in ['Session','State','Client IP','User-Agent','Last seen (UTC)','Duration','Requests','Flagged','Risk',''] %}<th>{{ label }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for session in sessions %}
+          <tr data-session="{{ session.id }}">
+            <td><button class="open" title="{{ session.id }}">{{ session.id[:10] }}</button></td>
+            <td><span class="state {{ session.state }}">{{ session.state }}</span></td>
+            <td>{{ session.client or '—' }}</td>
+            <td class="agent" title="{{ session.ua }}">{{ session.ua or '—' }}</td>
+            <td>{{ session.last_seen[:19]|replace('T',' ') }}</td>
+            <td>{{ session.duration }}s</td><td>{{ session.total }}</td><td>{{ session.flagged }}</td>
+            <td><span class="risk {{ 'high' if session.risk >= 70 else 'medium' if session.risk else '' }}">{{ session.risk }}</span></td>
+            <td>{{ icon('chevron-right') }}</td>
+          </tr>
+          {% else %}<tr><td colspan="10" class="empty">No matching sessions. Pending requests require the session worker.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div id="pager" class="row" data-page="{{ page }}">Page {{ page }} of {{ pages }}
+      <button data-page="{{ page-1 }}" aria-label="Previous page" {{ 'disabled' if page==1 }}>{{ icon('chevron-left') }}</button>
+      <button data-page="{{ page+1 }}" aria-label="Next page" {{ 'disabled' if page==pages }}>{{ icon('chevron-right') }}</button>
+    </div>
+  </section>
+</main>

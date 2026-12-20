@@ -8,6 +8,7 @@ from contextlib import closing
 from uuid import uuid4
 
 from telemetry.storage import connect
+from . import analysis
 from .sessions import Settings, correlate, observe, risk
 
 
@@ -144,6 +145,7 @@ def process(path, settings=None, stop=None):
                 else:
                     db.execute("DELETE FROM session_jobs WHERE event_id=?", key)
                     done += 1
+        analysis.process(db, settings, stop)
     return done
 
 

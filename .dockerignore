@@ -1,0 +1,14 @@
+**
+!requirements.txt
+!app.py
+!wsgi.py
+!static/
+!static/**
+!templates/
+!templates/**
+
+!telemetry/
+!telemetry/*.py
+
+!intelligence/
+!intelligence/*.py

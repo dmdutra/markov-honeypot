@@ -1,9 +1,22 @@
 # markov-honeypot on Kubernetes
 
-The chart runs one Pod with two Gunicorn containers. The API listens on
+The chart runs one Pod with two Gunicorn containers and a session worker. The API listens on
 port 8080 and the dashboard binds to loopback only. A short init container
 creates the SQLite schema before either server starts. The chart uses
 one replica and Recreate upgrades, so expect downtime during a rollout.
+
+The worker uses the shared database without an inbound port. Configure
+`worker.enabled` and `worker.env` as described in the
+[session guide](../../docs/sessions.md). Supply the optional telemetry
+Secret only to the API using `telemetrySecret`.
+
+Automatic honeytoken issuance is disabled by default. See the
+[honeytoken guide](../../docs/honeytokens.md) for the optional
+`honeytokens.decoyEnabled` and `honeytokens.ttlSeconds` settings.
+
+The same worker computes behavioral fingerprints, actor suggestions and
+automation indicators. See [analysis settings](../../docs/analysis.md)
+for the optional worker environment variables.
 
 ## Install
 

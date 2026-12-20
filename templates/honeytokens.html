@@ -1,0 +1,64 @@
+<main id="tokens">
+  <input type="hidden" id="csrf" value="{{ csrf }}">
+  <div class="token-title row"><h1>Honeytokens</h1><button id="generate">{{ icon('key-round') }} Generate token</button></div>
+  <p>Track the exposure and reuse of synthetic markers. No marker grants access.</p>
+  <div id="cards">
+    {% for key,label,symbol,tone in [
+      ('generated','Generated','key-round','blue'),('exposed','Exposed','globe','teal'),
+      ('triggered','Triggered','shield-alert','amber'),('activations','Activations','activity','amber')] %}
+    {{ metric(dict(label=label,icon=symbol,tone=tone,value=stats[key],trend=none)) }}
+    {% endfor %}
+  </div>
+  <section id="events">
+    <div class="heading"><h2>Token registry</h2><span id="count">{{ total }}</span>
+      <small>Lifetime totals for matching tokens · UTC</small>
+    </div>
+    <form id="filters">
+      <label class="search">{{ icon('search') }}<input type="search" name="q" placeholder="Label, ID or location" aria-label="Search tokens" value="{{ request.args.get('q','') }}"></label>
+      {% for name,options in [
+        ('kind',[('','All types')] + types.items()|list),
+        ('status',[('','All states'),('created','Created'),('exposed','Exposed'),('triggered','Triggered'),('expired','Expired'),('revoked','Revoked')]),
+        ('sort',[('','Newest'),('oldest','Oldest'),('hits','Most activations')])] %}
+      <select name="{{ name }}" aria-label="{{ name|title }}">
+        {% for value,label in options %}<option value="{{ value }}" {{ 'selected' if request.args.get(name,'')==value }}>{{ label }}</option>{% endfor %}
+      </select>
+      {% endfor %}
+      <button type="reset">Clear</button>
+    </form>
+    <div class="scroll"><table>
+      <thead><tr>{% for title in ['Label','Type','State','Location','Activations','Last activation','Expires',''] %}<th>{{ title }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        {% for token in tokens %}
+        <tr data-token="{{ token.id }}">
+          <td><button class="open" title="{{ token.id }}">{{ token.label }}</button></td>
+          <td>{{ types[token.kind] }}</td><td><span class="state {{ token.state }}">{{ token.state }}</span></td>
+          <td>{{ token.location or '—' }}</td><td>{{ token.activations }}</td>
+          <td>{{ timestamp(token.last_activation)[:19]|replace('T',' ') if token.last_activation else '—' }}</td>
+          <td>{{ timestamp(token.expires)[:19]|replace('T',' ') }}</td>
+          <td>{{ icon('chevron-right') }}</td>
+        </tr>
+        {% else %}<tr><td class="empty" colspan="8">No matching tokens. Generate a marker to get started.</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+    <div id="pager" class="row" data-page="{{ page }}">Page {{ page }} of {{ pages }}
+      <button data-page="{{ page-1 }}" aria-label="Previous page" {{ 'disabled' if page==1 }}>{{ icon('chevron-left') }}</button>
+      <button data-page="{{ page+1 }}" aria-label="Next page" {{ 'disabled' if page==pages }}>{{ icon('chevron-right') }}</button>
+    </div>
+  </section>
+</main>
+<template id="create-form">
+  <form class="token-form" autocomplete="off">
+    <label>Type<select name="kind">{% for value,label in types.items() %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
+    <label>Label<input required maxlength="64" name="label" placeholder="lab-config"></label>
+    <label>Lifetime in seconds<input name="ttl" type="number" min="1" max="31536000" required value="{{ config.HONEYTOKEN_TTL }}"></label>
+    <p>Only synthetic values are generated. Use a non-secret label. For custom markers it becomes the public prefix. Canary paths belong on your own honeypot.</p>
+    <button>Generate token</button>
+  </form>
+</template>
+<template id="expose-form">
+  <form class="token-form" autocomplete="off">
+    <label>Exposure location<input name="location" required maxlength="64" placeholder="/example/config"></label>
+    <label>Origin session ID (optional)<input name="session_id" placeholder="Session ID"></label>
+    <button>Mark exposed</button>
+  </form>
+</template>
