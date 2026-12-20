@@ -12,7 +12,7 @@ from time import perf_counter
 
 from flask import Blueprint, Flask, Response, abort, g, render_template, request
 
-from intelligence import queries, worker
+from intelligence import honeytokens, queries, token_admin, worker
 from telemetry import storage
 from telemetry.collector import collect
 from telemetry.config import load_policy
@@ -22,6 +22,11 @@ admin = Flask(__name__)
 admin.config["TRUSTED_HOSTS"] = ["localhost", "127.0.0.1"]
 api.config["TELEMETRY"] = load_policy()
 api.config["MAX_CONTENT_LENGTH"] = api.config["TELEMETRY"].request_bytes
+api.config["HONEYTOKEN_DECOY"] = os.getenv("HONEYTOKEN_DECOY", "0") == "1"
+api.config["HONEYTOKEN_TTL"] = admin.config["HONEYTOKEN_TTL"] = int(os.getenv("HONEYTOKEN_TTL", 604800))
+if not 1 <= api.config["HONEYTOKEN_TTL"] <= 31536000:
+    raise ValueError("Invalid HONEYTOKEN_TTL")
+admin.config["MAX_CONTENT_LENGTH"] = 4096
 DB = Path("instance/events.sqlite3")
 LEGACY_LABELS = {
     "Busca de arquivos": "File probing",
@@ -48,12 +53,13 @@ def initialize():
         db.execute("CREATE INDEX IF NOT EXISTS events_created ON events(created)")
         storage.migrate(db)
         worker.migrate(db)
+        honeytokens.migrate(db)
 
 
 @api.before_request
 def inspect_request():
     g.started = perf_counter()
-    g.received = datetime.now(timezone.utc).isoformat(timespec="microseconds")
+    g.received = datetime.now(timezone.utc)
     g.headers = []
     g.indicators = []
     g.data = None
@@ -95,12 +101,28 @@ def record(response):
         status=response.status_code, duration_ms=(perf_counter() - g.started) * 1000,
         indicators=g.indicators, limited=response.status_code == 431,
     )
-    details["received_at"] = g.received
+    details["received_at"] = g.received.isoformat(timespec="microseconds")
+    matches = honeytokens.scan(request.path, g.headers, g.query, g.data, request.mimetype)
+    exposure = g.get("exposure")
     try:
-        storage.save(DB, event, details, policy.event_bytes)
+        allowed = storage.save(DB, event, details, policy.event_bytes, matches=matches,
+                               exposure=exposure, at=g.received.timestamp())
+        if not allowed:
+            return Response(status=429, headers={"Cache-Control": "no-store"})
     except sqlite3.Error:
         api.logger.error("Could not persist HTTP event")
+        if exposure:
+            return Response(status=503, headers={"Cache-Control": "no-store"})
     return response
+
+
+@api.get(honeytokens.DECOY)
+def example_config():
+    if not api.config["HONEYTOKEN_DECOY"] or request.method != "GET":
+        abort(404)
+    g.exposure, value = honeytokens.generate("config_value", "example-config",
+                                            api.config["HONEYTOKEN_TTL"], g.received.timestamp())
+    return {"resource": value}, 200, {"Cache-Control": "no-store"}
 
 
 @api.get("/v1/models")
@@ -206,6 +228,7 @@ def event_detail(event_id):
     with queries.snapshot(DB) as db:
         row = db.execute("SELECT session_id FROM session_events WHERE event_id=?", (event_id,)).fetchone()
         event["session_id"] = row[0] if row else None
+        event["honeytokens"] = honeytokens.for_event(db, event_id)
     return event
 
 
@@ -375,6 +398,7 @@ def session_events(sid):
 
 
 admin.register_blueprint(intelligence)
+admin.register_blueprint(token_admin.routes(lambda: DB, RANGES))
 
 
 @admin.get("/")

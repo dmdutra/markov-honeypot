@@ -49,6 +49,12 @@ def migrate(db):
 
 def assign(db, row, settings):
     obs = observe(row, settings)
+    hits = db.execute("""SELECT h.token_id,t.origin_session FROM honeytoken_events h
+                         JOIN honeytokens t ON t.id=h.token_id WHERE h.event_id=?
+                         ORDER BY h.token_id""", (obs["event_id"],)).fetchall()
+    if hits:
+        obs["token"] = hits[0][0]
+        obs["origins"] = {r[1] for r in hits if r[1]}
     candidates = []
     if obs["client"] and obs["instance"]:
         candidates = db.execute("""
@@ -57,11 +63,20 @@ def assign(db, row, settings):
             ORDER BY last_seen DESC LIMIT 65
         """, (obs["instance"], obs["client"], obs["at"] - settings.timeout,
               obs["at"] + settings.maximum, obs["at"] + settings.timeout)).fetchall()
+    if obs["origins"] and not any(r["id"] in obs["origins"] for r in candidates):
+        # A different client can form a separate series of reuses, but can
+        # never acquire the original session solely by presenting its marker.
+        obs["identifiers"]["$tokens"] = [r[0] for r in hits if r[1]]
+        obs["remote_origins"] = obs["origins"]
+        obs["origins"] = set()
     if len(candidates) > 64:
         session, evidence = None, dict(decision="created", reasons=["Candidate limit"], score=0)
     else:
         session, evidence = correlate(obs, candidates, settings)
     evidence.update(version=1, threshold=settings.threshold)
+    if hits:
+        evidence["honeytokens"] = [r[0] for r in hits]
+        evidence["origin_sessions"] = sorted(obs.get("remote_origins", obs["origins"]))
     at = obs["at"]
     if session is None:
         sid = uuid4().hex
@@ -85,6 +100,7 @@ def assign(db, row, settings):
     db.execute("""INSERT INTO session_events
         (event_id,session_id,at,endpoint,ua,names,http,token,evidence)
         VALUES (:event_id,:sid,:at,:endpoint,:ua,:names,:http,:token,:evidence)""", obs)
+    db.execute("UPDATE honeytokens SET origin_session=? WHERE origin_event=?", (sid, obs["event_id"]))
     if at == last:
         db.execute("""UPDATE attack_sessions SET ua=:ua,names=:names,http=:http,
                     last_endpoint=:endpoint WHERE id=:sid""", obs)

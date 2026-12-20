@@ -54,10 +54,6 @@ def observe(row, settings):
         values = headers.get(name, [])
         if len(values) == 1 and re.fullmatch("hmac-sha256:[0-9a-f]{64}", values[0]):
             identifiers[name] = values[0]
-    # Reserved for internal registry matches, never read token IDs from HTTP fields.
-    token = data.get("session_bound_token_id")
-    if token:
-        identifiers["$token"] = token
     fp = data.get("fingerprints", {})
     ua = data.get("user_agent", "")
     if ua == MASK or ua.startswith("hmac-sha256:"):
@@ -68,7 +64,7 @@ def observe(row, settings):
         names=fp.get("header_names") or "", http=fp.get("http") if fp.get("features") else "",
         identifiers=identifiers, endpoint=data.get("normalized_path") or row["path"],
         indicators=sorted(set(data.get("indicators") or ([row["signal"]] if row["signal"] else []))),
-        token=token,
+        token=None, origins=set(),
     )
 
 
@@ -94,7 +90,13 @@ def correlate(obs, candidates, settings):
         if same_profile:
             evidence.append("Matching User-Agent and both header signatures")
             score += 1
-        if prior:
+        if obs["origins"]:
+            if obs["origins"] != {candidate["id"]}:
+                rejected.add("Different honeytoken origin session")
+                continue
+            evidence.append("Reused a token bound to this session")
+            score = 5
+        elif prior:
             evidence.append("Same strong identifiers: " + ", ".join(sorted(prior)))
             score = 5
         elif not same_profile:

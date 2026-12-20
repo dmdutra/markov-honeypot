@@ -87,9 +87,13 @@ def detail(db, sid, now):
     result = summary(row)
     joined = "FROM session_events se JOIN events e ON e.id=se.event_id WHERE se.session_id=?"
     for field, column in (("source_ips","ip"), ("user_agents","ua"), ("header_names","names"),
-                          ("http_fingerprints","http"), ("honeytokens","token")):
+                          ("http_fingerprints","http")):
         result[field] = [r[0] for r in db.execute(
             f"SELECT DISTINCT {column} {joined} AND {column} != '' ORDER BY 1 LIMIT 100", (sid,))]
+    result["honeytokens"] = [r[0] for r in db.execute("""
+        SELECT id FROM honeytokens WHERE origin_session=?
+        UNION SELECT h.token_id FROM honeytoken_events h JOIN session_events se USING(event_id)
+        WHERE se.session_id=? LIMIT 100""", (sid, sid))]
     for field in ("method", "status"):
         result[field + "_distribution"] = dict(db.execute(
             f"SELECT {field},count(*) {joined} GROUP BY {field}", (sid,)))
