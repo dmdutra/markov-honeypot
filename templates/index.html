@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="10">
+<title>Sentinel · API Monitor</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4f6fa;color:#17243a;font:15px system-ui}
+header{background:#122139;color:white}
+main,header div{width:min(1120px,93%);margin:auto}
+header div,nav,section{display:flex;align-items:center;gap:16px}
+header div{height:68px;font-size:19px;font-weight:700}
+svg{color:#55dfbc}
+small{font-size:13px;font-weight:450;color:#607089}
+header small{margin-left:auto;color:#bbeada}
+h1{margin:40px 0 6px;letter-spacing:-1px}
+section{margin:26px 0}
+article,aside{background:white;border:1px solid #dde4ed;border-radius:14px;overflow:auto}
+article{flex:1;padding:22px;color:#53647b}
+strong{display:block;font-size:34px;color:#182741;margin-top:8px}
+article:nth-child(2) strong{color:#bd501e}
+nav{padding:20px;gap:6px;flex-wrap:wrap}
+h2{font-size:18px;margin:0 auto 0 0}
+a{padding:8px 12px;border-radius:8px;text-decoration:none;color:#52627b;font-size:14px}
+.active{background:#def5ef;color:#086551;font-weight:600}
+table{border-collapse:collapse;width:100%;text-align:left;white-space:nowrap;font:13px monospace}
+th,td{padding:16px;border-top:1px solid #e8edf3}
+th{background:#f9fafc;font:600 13px system-ui;color:#58677d}
+b{background:#fff0df;color:#a74417;border-radius:6px;padding:5px;font:600 13px system-ui}
+.empty{text-align:center;padding:60px 10px;color:#596984;font:15px system-ui}
+@media(max-width:640px){section{gap:5px}article{padding:12px 6px;font-size:12px}strong{font-size:24px}h2{width:100%}}
+</style>
+<header><div><svg width="28" height="32" viewBox="0 0 28 32" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2 26 7v9L14 30 2 16V7Z"/><circle cx="14" cy="14" r="5"/></svg>Sentinel <small>↻ Refreshes every 10 seconds</small></div></header>
+<main>
+<h1>API traffic</h1>
+<small>All-time totals · Times in UTC</small>
+<section>
+{% for label in ['Requests','Flagged','Unique IPs'] %}
+<article>{{ label }}<strong>{{ stats[loop.index0] }}</strong></article>
+{% endfor %}
+</section>
+<aside>
+<nav><h2>Recent events</h2><a class="{{ 'active' if not flagged }}" href="/">All</a><a class="{{ 'active' if flagged }}" href="/?filter=alerts">Flagged</a></nav>
+<table>
+<thead><tr>{% for column in ['Date and time','Source IP','Method','Path','HTTP','Alert'] %}<th>{{ column }}</th>{% endfor %}</tr></thead>
+<tbody>
+{% for event in events %}
+<tr><td>{{ event.created }}</td><td>{{ event.ip }}</td><td>{{ event.method }}</td><td>{{ event.path }}</td><td>{{ event.status }}</td><td>{% if event.signal %}<b>{{ labels.get(event.signal, event.signal) }}</b>{% else %}—{% endif %}</td></tr>
+{% else %}
+<tr><td colspan="6" class="empty">{{ 'No alerts recorded.' if flagged else 'Waiting for the first API request.' }}</td></tr>
+{% endfor %}
+</tbody></table></aside>
+</main></html>
