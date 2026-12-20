@@ -17,7 +17,7 @@ button:disabled{cursor:default;color:var(--muted)}
 .icon{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .row,.heading,header,.brand,nav a,footer,#filters,.alert{display:flex;align-items:center;gap:12px}
 #sidebar{position:fixed;inset:0 auto 0 0;width:var(--rail);background:var(--side);border-right:var(--border);display:flex;flex-direction:column;z-index:5}
-.brand{padding:0 24px;height:64px;flex:none;font-weight:680;font-size:20px;letter-spacing:-.7px}
+.brand{padding:0 24px;height:64px;flex:none;font-weight:680;font-size:16px;white-space:nowrap;letter-spacing:-.7px}
 .brand svg{width:28px;height:28px;color:var(--teal)}
 nav{padding:0 12px;overflow:auto}
 h3{font-size:10px;letter-spacing:1.3px;text-transform:uppercase;color:#92929c;margin:32px 12px 12px;font-weight:600}
