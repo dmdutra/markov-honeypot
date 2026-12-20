@@ -41,6 +41,14 @@ resources:
     requests: {cpu: 50m, memory: 96Mi}
     limits: {cpu: 500m, memory: 256Mi}
 
+# Comma-separated IPs or CIDRs of trusted reverse proxies only.
+trustedProxies: ""
+# Only enable for proxies that overwrite inbound X-Real-IP.
+preferRealIP: false
+
+# When nonempty, replaces HEADER_POLICIES from telemetrySecret.
+headerPolicies: {}
+
 # Optional dedicated Secret with telemetry environment variables for the API only.
 telemetrySecret: ""
 

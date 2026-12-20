@@ -40,6 +40,18 @@ spec:
           {{- include "markov-honeypot.container" . | nindent 10 }}
           args: ["--bind", "0.0.0.0:8080", "wsgi:api"]
           env:
+            {{- with .Values.headerPolicies }}
+            - name: HEADER_POLICIES
+              value: {{ . | mustToJson | quote }}
+            {{- end }}
+            {{- if .Values.preferRealIP }}
+            - name: PREFER_REAL_IP
+              value: "1"
+            {{- end }}
+            {{- with .Values.trustedProxies }}
+            - name: TRUSTED_PROXIES
+              value: {{ . | quote }}
+            {{- end }}
             - name: HONEYTOKEN_DECOY
               value: {{ ternary "1" "0" .Values.honeytokens.decoyEnabled | quote }}
             - name: HONEYTOKEN_TTL

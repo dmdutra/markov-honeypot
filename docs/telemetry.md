@@ -5,7 +5,7 @@
 The API runs lightweight collection before and after dispatch. Detection
 uses the bounded request in memory. The first indicator stays in
 `events.signal`; the drawer shows every matching indicator. The original
-peer remains in `events.ip` and is used for existing counts and filters.
+peer remains in `events.ip` for investigation. The overview shows, counts and filters by the derived client address (source_ip), falling back to the peer for legacy events.
 No background process, outbound requests or additional runtime packages
 are required.
 
@@ -89,7 +89,10 @@ export QUERY_KEEP_FIELDS=page,limit
   in paths, parameter names or otherwise allowed free text can still be
   sensitive. Avoid allowing free-form fields and restrict database access.
   Historical data is not retroactively cleaned.
-* Only X-Forwarded-For affects client IP. Start with the immediate peer,
+* With PREFER_REAL_IP=1, prefer one valid X-Real-IP from a trusted peer.
+  Only enable this when every trusted proxy overwrites this header.
+  Otherwise, or when missing or invalid, use X-Forwarded-For.
+  Start with the immediate peer,
   then walk right to left while each current hop is trusted. Stop at the
   first untrusted address. A malformed traversed hop falls back to the
   peer. Configure only proxies that append the verified upstream address
@@ -107,7 +110,7 @@ HTTP headers or query parameters and copy the sanitized JSON. Requests to
 the same paths on the public port never access the administrative handlers.
 
 * GET /api/intelligence/events returns summary rows. Use page (25 per page),
-  range (15m, 1h, 6h, 24h, 7d), q (peer IP or path), method, status,
+  range (15m, 1h, 6h, 24h, 7d), q (client IP or path), method, status,
   filter=alerts and sort=oldest (default newest first).
 * GET /api/intelligence/events/{id} returns the event and telemetry, null
   for older events. Missing IDs return 404.

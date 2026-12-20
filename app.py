@@ -288,11 +288,16 @@ def sparkline(values):
     )
 
 
+# Preserve the TCP peer in events.ip, including for pre-telemetry records.
+EVENT_SOURCES = """events LEFT JOIN http_telemetry ON http_telemetry.event_id = events.id"""
+SOURCE_IP = "coalesce(http_telemetry.client_ip, events.ip)"
+
+
 def metrics(db, start, end, series, interval):
     def values(left, right):
-        return db.execute("""
-            SELECT count(*), count(nullif(signal,'')), count(distinct ip)
-            FROM events WHERE created >= ? AND created < ?
+        return db.execute(f"""
+            SELECT count(*), count(nullif(signal,'')), count(distinct {SOURCE_IP})
+            FROM {EVENT_SOURCES} WHERE created >= ? AND created < ?
         """, (stamp(left), stamp(right))).fetchone()
 
     previous_start = start - (end - start)
@@ -302,9 +307,9 @@ def metrics(db, start, end, series, interval):
               ("Flagged Requests", "shield-alert", "amber"),
               ("Unique Source IPs", "globe", "blue")]
     sources = [0] * len(series)
-    for bucket, count in db.execute("""
-        SELECT (unixepoch(created) - unixepoch(?)) / ?, count(distinct ip)
-        FROM events WHERE created >= ? AND created < ? GROUP BY 1
+    for bucket, count in db.execute(f"""
+        SELECT (unixepoch(created) - unixepoch(?)) / ?, count(distinct {SOURCE_IP})
+        FROM {EVENT_SOURCES} WHERE created >= ? AND created < ? GROUP BY 1
     """, (stamp(start), interval * 60, stamp(start), stamp(end))):
         sources[bucket] = count
     histories = [
@@ -328,7 +333,7 @@ def event_page(db, start, end):
     args = [stamp(start), stamp(end)]
     query = request.args.get("q", "").strip()
     if query:
-        clauses.append("(instr(ip, ?) OR instr(lower(path), lower(?)))")
+        clauses.append(f"(instr({SOURCE_IP}, ?) OR instr(lower(path), lower(?)))")
         args.extend([query, query])
     for field in ("method", "status"):
         if value := request.args.get(field):
@@ -337,11 +342,11 @@ def event_page(db, start, end):
     if request.args.get("filter") == "alerts" or request.endpoint == "intelligence.detections":
         clauses.append("signal != ''")
     where = " AND ".join(clauses)
-    total = db.execute(f"SELECT count(*) FROM events WHERE {where}", args).fetchone()[0]
+    total = db.execute(f"SELECT count(*) FROM {EVENT_SOURCES} WHERE {where}", args).fetchone()[0]
     pages = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
     page = min(pages, max(1, request.args.get("page", 1, type=int)))
     order = "ASC" if request.args.get("sort") == "oldest" else "DESC"
-    rows = db.execute(f"""SELECT id, created, ip, method, path, status, signal FROM events
+    rows = db.execute(f"""SELECT id, created, ip, {SOURCE_IP} AS source_ip, method, path, status, signal FROM {EVENT_SOURCES}
                           WHERE {where} ORDER BY created {order}, id {order} LIMIT ? OFFSET ?""",
                       [*args, PAGE_SIZE, (page - 1) * PAGE_SIZE])
     events = [dict(row) for row in rows]

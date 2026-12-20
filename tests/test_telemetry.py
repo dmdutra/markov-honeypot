@@ -94,6 +94,9 @@ def test_proxy_chain(db):
                               environ_overrides={"REMOTE_ADDR":peer})
     event = detail()
     assert event["ip"] == peer and event["telemetry"]["client_ip"] == "198.51.100.2"
+    page = app.admin.test_client().get("/?q=198.51.100.2", auth=("admin", "test"))
+    assert b"<td>198.51.100.2</td>" in page.data
+    assert b"<td>192.0.2.42</td>" not in page.data
     assert client_ip(peer, "malformed", config.proxies) == peer
     assert client_ip("203.0.113.5", peer, config.proxies) == "203.0.113.5"
     with pytest.raises(ValueError):
@@ -215,3 +218,43 @@ def test_busy_writer_and_atomic_rollback(db, monkeypatch):
                            BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END""")
         assert app.api.test_client().get("/v1/models").status_code == 200
         assert writer.execute("SELECT count(*) FROM events").fetchone()[0] == 1
+
+
+def test_ingress_inspection_without_proxy_trust(db):
+    headers = {
+        "user-agent": "ExampleBot/1.0 (+https://example.org/docs?token=hidden)",
+        "x-forwarded-for": "198.51.100.4, 192.0.2.8",
+        "x-forwarded-host": "api.example.org",
+        "x-forwarded-port": "443",
+        "x-forwarded-proto": "https",
+        "x-forwarded-server": "traefik-123",
+        "x-real-ip": "198.51.100.4",
+    }
+    policy(HEADER_POLICIES=json.dumps(dict.fromkeys(headers, "keep")))
+    app.api.test_client().get("/", headers={**headers, "Authorization": "Bearer hidden"})
+    telemetry = detail()["telemetry"]
+    assert telemetry["client_ip"] == "127.0.0.1"
+    assert telemetry["headers"]["authorization"] == [MASK]
+    headers["user-agent"] = "ExampleBot/1.0 (+example.org)"
+    for name, value in headers.items():
+        assert telemetry["headers"][name] == [value]
+    assert "hidden" not in json.dumps(telemetry)
+
+
+@pytest.mark.parametrize("peer,real,expected", [
+    ("192.0.2.1", "198.51.100.7", "198.51.100.7"),
+    ("192.0.2.1", "2001:db8::7", "2001:db8::7"),
+    ("192.0.2.1", "invalid", "203.0.113.4"),
+    ("192.0.2.1", "198.51.100.7, 198.51.100.8", "203.0.113.4"),
+    ("192.0.2.2", "198.51.100.7", "192.0.2.2"),
+])
+def test_real_ip_overview(db, peer, real, expected):
+    policy(TRUSTED_PROXIES="192.0.2.1/32", PREFER_REAL_IP="1")
+    app.api.test_client().get("/", headers={
+        "X-Real-IP": real, "X-Forwarded-For": "203.0.113.4",
+    }, environ_overrides={"REMOTE_ADDR": peer})
+    event = detail()
+    assert event["ip"] == peer
+    assert event["telemetry"]["client_ip"] == expected
+    page = app.admin.test_client().get("/", auth=("admin", "test"))
+    assert f"<td>{expected}</td>".encode() in page.data

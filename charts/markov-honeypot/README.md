@@ -102,9 +102,17 @@ ingress:
 
 Ingress requires an installed controller, DNS and a matching TLS Secret.
 The default Service is ClusterIP. Configure isolation, ingress rate limits
-and disk monitoring before exposing this honeypot. Source IPs are the TCP
-peers visible to Flask, which may be proxy addresses. The application
-does not infer client identity from forwarded headers.
+and disk monitoring before exposing this honeypot.
+
+### Client addresses behind an ingress
+
+By default the dashboard reports the direct peer. Set top-level
+`trustedProxies` to a comma-separated list of verified ingress addresses
+(e.g. `"192.0.2.42/32,192.0.2.43/32"`). This overrides TRUSTED_PROXIES
+from telemetrySecret. Trust only proxies that append a verified address
+to X-Forwarded-For. Avoid shared node or Pod networks. Update the list
+when proxy addresses change. Test with new requests and compare Source IP
+with Peer IP in the event drawer. See [telemetry](../../docs/telemetry.md).
 
 ## Storage and removal
 
@@ -124,3 +132,15 @@ helm uninstall monitor -n markov-honeypot
 The PVC and externally created Secret remain. To reuse the generated
 claim on reinstall, pass `--set persistence.existingClaim=monitor-markov-honeypot`.
 Deleting the namespace also deletes its PVCs.
+
+Set `preferRealIP: true` to prioritize X-Real-IP for new events from
+`trustedProxies`. Only enable this if the ingress replaces client-supplied
+X-Real-IP. Missing or invalid addresses fall back to X-Forwarded-For.
+
+### Header inspection
+
+Set top-level `headerPolicies` to a map such as `{x-forwarded-for: keep, x-real-ip: keep}`
+to store these values for new events. A nonempty map replaces HEADER_POLICIES
+from telemetrySecret. Captured values may contain personal or internal network
+information. Recording a header does not make it trustworthy or change client
+address selection. Credential filters still apply.

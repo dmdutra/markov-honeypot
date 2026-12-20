@@ -20,6 +20,7 @@ class Policy:
     query: frozenset
     body: frozenset
     key: bytes
+    prefer_real_ip: bool
 
 
 def load_policy(env=None):
@@ -55,4 +56,5 @@ def load_policy(env=None):
         limit("EVENT_MAX_BYTES", 32768, 4096),
         proxies, policies, names("FINGERPRINT_HEADERS", STABLE),
         names("QUERY_KEEP_FIELDS"), names("BODY_KEEP_FIELDS"), key,
+        env.get("PREFER_REAL_IP") == "1",
     )

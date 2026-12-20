@@ -79,7 +79,7 @@ async function showTimeline(id, page, signal) {
         try {
           const row = await read("events/" + event.event_id, signal);
           inspect.replaceWith(element("pre", JSON.stringify({
-            event:event.event_id, source:event.ip, indicators:row.telemetry?.indicators,
+            event:event.event_id, source:row.telemetry?.client_ip || event.ip, indicators:row.telemetry?.indicators,
             headers:row.telemetry?.headers ?? "Unavailable", correlation:evidence
           },null,2)));
         } catch {

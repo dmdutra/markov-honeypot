@@ -5,3 +5,7 @@ API:       http://127.0.0.1:8080/v1/models
 Dashboard: http://127.0.0.1:8081/ (user admin, Secret {{ .Values.admin.existingSecret }}, key {{ .Values.admin.passwordKey }})
 
 The database PVC is retained on uninstall.
+{{ if and .Values.preferRealIP (not .Values.trustedProxies) (not .Values.telemetrySecret) }}
+Warning: preferRealIP is enabled without trustedProxies. The API will ignore
+X-Real-IP until you configure the verified ingress peer addresses.
+{{ end }}

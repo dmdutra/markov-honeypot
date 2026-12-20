@@ -59,7 +59,7 @@ let investigation;
 async function investigate(event) {
   $("#event-id").textContent = "Event #" + event.id;
   $("#fields").replaceChildren();
-  const fields = {created:"Time (UTC)", ip:"Source IP", method:"Method", path:"Request path", status:"HTTP status"};
+  const fields = {created:"Time (UTC)", source_ip:"Source IP", method:"Method", path:"Request path", status:"HTTP status"};
   for (const [key,label] of Object.entries(fields)) {
     $("#fields").append(element("dt",label), element("dd",event[key]));
   }
@@ -79,6 +79,9 @@ async function investigate(event) {
     if (!response.ok) throw Error(response.status);
     const detail = await response.json();
     if (controller.signal.aborted) return;
+    if (detail.ip !== event.source_ip) {
+      $("#fields").append(element("dt","Peer IP"), element("dd",detail.ip));
+    }
     showTelemetry(detail.telemetry);
     for (const token of detail.honeytokens || []) {
       const link = element("a","Honeytoken " + token.action + " · " + token.id.slice(0,10),"session-link");

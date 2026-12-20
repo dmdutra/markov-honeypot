@@ -17,11 +17,20 @@ VOLATILE = re.compile(r"date|time|nonce|trace|request-?id|correlation-?id|conten
                       r"forwarded|real-ip|^host$|^referer$|^origin$|^connection$", re.I)
 
 
-def client_ip(peer, forwarded, proxies):
-    if not proxies or not forwarded:
+def client_ip(peer, forwarded, proxies, real_ip=None):
+    if not proxies:
         return peer
     try:
         current = ip_address(peer)
+        if not any(current in network for network in proxies):
+            return peer
+        if real_ip and "%" not in real_ip:
+            try:
+                return str(ip_address(real_ip.strip()))
+            except ValueError:
+                pass  # Fall back to the verified forwarding chain.
+        if not forwarded:
+            return peer
         for item in reversed(forwarded.split(",")):
             if not any(current in network for network in proxies):
                 break
@@ -52,6 +61,13 @@ def inspect_headers(pairs, protocol, policy):
             ).hexdigest()
         elif action == "redact" or SENSITIVE.search(name):
             value = MASK
+        elif name == "user-agent":
+            # Keep bot descriptions while removing URL paths, credentials and queries.
+            agent = re.sub(
+                r"https?://[^\s)]+", lambda match: origin(match.group()).split("://")[-1],
+                raw, flags=re.I,
+            )
+            value = clean(agent)
         elif name in ("referer", "origin") or raw.lower().startswith(("http://", "https://")):
             value = origin(raw)
         else:
