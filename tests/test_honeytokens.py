@@ -130,7 +130,7 @@ def test_expiry_and_concurrent_reuse(lab):
     def send(_):
         return app.api.test_client().get("/",headers={"X-Value":token["value"]}).status_code
     with ThreadPoolExecutor(max_workers=5) as pool:
-        assert list(pool.map(send,range(12))) == [404]*12
+        assert list(pool.map(send,range(12))) == [200]*12
     assert get(path)["activations"] == 12
     with closing(app.storage.connect(app.DB)) as db, db:
         db.execute("UPDATE honeytokens SET expires=?", (time()-1,))

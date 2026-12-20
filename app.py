@@ -15,6 +15,7 @@ from flask import Blueprint, Flask, Response, abort, g, render_template, request
 
 from intelligence import analysis, explorer, fingerprints, honeytokens, queries, retention, token_admin, worker
 from integrations import ipinfo, webhooks, admin as integration_admin
+from public_api import public
 from telemetry import storage
 from telemetry.collector import collect
 from telemetry.config import load_policy
@@ -132,9 +133,7 @@ def example_config():
     return {"resource": value}, 200, {"Cache-Control": "no-store"}
 
 
-@api.get("/v1/models")
-def models():
-    return {"object": "list", "data": [{"id": "atlas-chat", "object": "model"}]}
+api.register_blueprint(public)
 
 
 @api.post("/v1/chat/completions")

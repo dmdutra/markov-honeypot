@@ -103,6 +103,34 @@ Within 10 seconds, **Recent Events** should show a `200` for the simulated
 model list and a `403` with a **Route probing** alert for the fake backup.
 Select a row to inspect the request.
 
+## Explore the simulated API
+
+Start at `GET /` and follow the JSON links. The public API uses synthetic
+records and never grants access to the dashboard.
+
+| Request | Response |
+| --- | --- |
+| `GET /`, `GET /api`, `GET /api/v1` | API version and resource links |
+| `POST /` | Acknowledgment with a unique request ID |
+| `GET /health`, `GET /api/v1/status` | Simulated service status |
+| `GET /v1/models/atlas-chat` | Model metadata |
+| `GET /api/v1/projects` | Projects filtered by active or archived status |
+| `GET /api/v1/projects/101` | Project with a link to its tasks |
+| `GET /api/v1/projects/101/tasks` | Tasks filtered by open or completed status |
+| `GET /api/v1/projects/101/tasks/401` | A single task in that project |
+| `GET /api/v1/me`, `GET /api/v1/users/101` | Bearer authentication challenge |
+
+Project and task lists accept `page` (starting at 1), `limit` (1–100)
+and `status`. Creating, editing or deleting projects and tasks returns
+`401` and leaves the sample data unchanged.
+
+```sh
+curl http://127.0.0.1:8080/
+curl -i -X POST http://127.0.0.1:8080/
+curl 'http://127.0.0.1:8080/api/v1/projects?status=active&limit=1'
+curl 'http://127.0.0.1:8080/api/v1/projects/101/tasks?status=open'
+```
+
 ## Security and data
 
 Keep the dashboard private. The Python servers are for local development.

@@ -1,6 +1,7 @@
 **
 !requirements.txt
 !app.py
+!public_api.py
 !wsgi.py
 !static/
 !static/**
