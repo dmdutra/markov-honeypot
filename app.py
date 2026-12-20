@@ -5,6 +5,7 @@ import re
 import secrets
 import sqlite3
 from contextlib import closing
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from flask import Flask, Response, render_template, request
@@ -36,6 +37,7 @@ def initialize():
         db.execute("""CREATE TABLE IF NOT EXISTS events (
             id INTEGER PRIMARY KEY, created TEXT DEFAULT CURRENT_TIMESTAMP,
             ip TEXT, method TEXT, path TEXT, status INTEGER, signal TEXT)""")
+        db.execute("CREATE INDEX IF NOT EXISTS events_created ON events(created)")
 
 
 @api.before_request
@@ -156,19 +158,33 @@ def protect(response):
     return response
 
 
+def request_history(db, now):
+    end = now.replace(second=0, microsecond=0)
+    minutes = [end - timedelta(minutes=i) for i in reversed(range(60))]
+    counts = dict(db.execute(
+        """SELECT substr(created, 1, 16), count(*) FROM events
+           WHERE created >= ? AND created < ? GROUP BY 1""",
+        (minutes[0].strftime("%Y-%m-%d %H:%M:%S"),
+         (end + timedelta(minutes=1)).strftime("%Y-%m-%d %H:%M:%S")),
+    ))
+    return [(m.strftime("%H:%M"), counts.get(m.strftime("%Y-%m-%d %H:%M"), 0))
+            for m in minutes]
+
+
 @admin.get("/")
 def dashboard():
     flagged = request.args.get("filter") == "alerts"
     where = "WHERE signal != ''" if flagged else ""
     with closing(sqlite3.connect(DB)) as db:
         db.row_factory = sqlite3.Row
+        history = request_history(db, datetime.now(timezone.utc))
         stats = db.execute("""SELECT count(*), count(nullif(signal,'')), count(distinct ip)
                               FROM events""").fetchone()
         events = db.execute(
             f"SELECT * FROM events {where} ORDER BY id DESC LIMIT 100"
         ).fetchall()
     return render_template(
-        "index.html", stats=stats, events=events, flagged=flagged, labels=LEGACY_LABELS
+        "index.html", stats=stats, history=history, events=events, flagged=flagged, labels=LEGACY_LABELS
     )
 
 

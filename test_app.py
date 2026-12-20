@@ -54,3 +54,27 @@ class MonitorTest(unittest.TestCase):
         self.assertEqual(events[-2:], [
             ("/unknown-route", ""), ("/login", "Prompt injection")
         ])
+
+    def test_request_history(self):
+        now = app.datetime(2026, 12, 20, 0, 15, 34, tzinfo=app.timezone.utc)
+        with app.closing(app.sqlite3.connect(app.DB)) as db:
+            db.executemany("INSERT INTO events(created) VALUES (?)", [
+                ("2026-12-19 23:15:59",), ("2026-12-19 23:16:00",),
+                ("2026-12-20 00:15:00",), ("2026-12-20 00:15:20",),
+            ])
+            history = app.request_history(db, now)
+        self.assertEqual(len(history), 60)
+        self.assertEqual(history[:2], [("23:16", 1), ("23:17", 0)])
+        self.assertEqual(history[-1], ("00:15", 2))
+        page = self.admin.get("/", auth=("admin", "test")).text
+        self.assertEqual(page.count('class="bucket"'), 60)
+        self.assertEqual(page.count("<dd>0</dd>"), 3)
+
+    def test_chart_summary(self):
+        history = [("00:00", 3)] * 58 + [("00:58", 123), ("00:59", 12)]
+        with patch.object(app, "request_history", return_value=history):
+            page = self.admin.get("/", auth=("admin", "test")).text
+        self.assertIn("<dt>Min</dt><dd>3</dd>", page)
+        self.assertIn("<dt>Max</dt><dd>123</dd>", page)
+        self.assertIn("<dt>Current</dt><dd>12</dd>", page)
+        self.assertIn('title="00:58 UTC · 123 requests"', page)

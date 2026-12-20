@@ -62,6 +62,11 @@ The dashboard refreshes every 10 seconds and shows all-time totals and the
 latest 100 events matching the selected filter. Each request generates an
 event. The first matching rule in `app.py` determines the alert. Rules may
 miss attacks or flag legitimate requests. Request bodies are limited to 64 KiB.
+The chart shows all requests per UTC minute, including the current partial
+minute and the previous 59 minutes. Hover over a bar for its exact count.
+Min and Max include idle minutes. Current counts requests since the start
+of the current UTC minute.
+The Flagged filter applies only to the event table.
 
 The SQLite database at `instance/events.sqlite3` stores the UTC timestamp,
 client IP, HTTP method, up to 180 path characters, status code and alert.
