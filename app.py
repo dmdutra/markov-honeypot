@@ -8,13 +8,19 @@ import sqlite3
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from time import perf_counter
 
-from flask import Flask, Response, render_template, request
+from flask import Blueprint, Flask, Response, abort, g, render_template, request
+
+from telemetry import storage
+from telemetry.collector import collect
+from telemetry.config import load_policy
 
 api = Flask(__name__, static_folder=None)
 admin = Flask(__name__)
 admin.config["TRUSTED_HOSTS"] = ["localhost", "127.0.0.1"]
-api.config["MAX_CONTENT_LENGTH"] = 65536
+api.config["TELEMETRY"] = load_policy()
+api.config["MAX_CONTENT_LENGTH"] = api.config["TELEMETRY"].request_bytes
 DB = Path("instance/events.sqlite3")
 LEGACY_LABELS = {
     "Busca de arquivos": "File probing",
@@ -33,41 +39,65 @@ RULES = {
 
 def initialize():
     DB.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with closing(sqlite3.connect(DB)) as db:
+    with closing(storage.connect(DB)) as db:
         db.execute("PRAGMA journal_mode=WAL")
         db.execute("""CREATE TABLE IF NOT EXISTS events (
             id INTEGER PRIMARY KEY, created TEXT DEFAULT CURRENT_TIMESTAMP,
             ip TEXT, method TEXT, path TEXT, status INTEGER, signal TEXT)""")
         db.execute("CREATE INDEX IF NOT EXISTS events_created ON events(created)")
+        storage.migrate(db)
 
 
 @api.before_request
 def inspect_request():
-    body = request.get_data(as_text=True)
-    sample = f"{request.path} {list(request.args.items(multi=True))} {body}"
-    request.environ["honeypot.signal"] = next(
-        (name for name, pattern in RULES.items() if re.search(pattern, sample, re.I)),
-        "Route probing" if request.endpoint == "decoy" else "",
-    )
+    g.started = perf_counter()
+    g.received = datetime.now(timezone.utc).isoformat(timespec="microseconds")
+    g.headers = []
+    g.indicators = []
+    g.data = None
+    g.query = []
+    policy = api.config["TELEMETRY"]
+    size = 0
+    for name, value in request.headers:
+        size += len(name.encode()) + len(value.encode()) + 4
+        if size > policy.header_bytes:
+            g.headers.clear()
+            g.indicators.append("Request headers too large")
+            abort(431)
+        g.headers.append((name, value))
+    if len(request.query_string) > policy.request_bytes:
+        g.indicators.append("Query too large")
+        abort(414)
+    if len(request.path.encode()) > policy.request_bytes:
+        g.indicators.append("Path too large")
+        abort(414)
+    g.data = request.get_data()
+    g.query = list(request.args.items(multi=True))
+    sample = f"{request.path} {g.query} {g.data.decode(errors='replace')}"
+    g.indicators = [name for name, pattern in RULES.items() if re.search(pattern, sample, re.I)]
+    if request.endpoint == "decoy":
+        g.indicators.append("Route probing")
 
 
 @api.after_request
 def record(response):
-    signal = request.environ.get("honeypot.signal", "")
     if response.status_code == 413:
-        signal = "Request body too large"
-    with closing(sqlite3.connect(DB)) as db, db:
-        db.execute(
-            """INSERT INTO events(ip, method, path, status, signal)
-                      VALUES (?, ?, ?, ?, ?)""",
-            (
-                request.remote_addr,
-                request.method[:16],
-                request.path[:180],
-                response.status_code,
-                signal,
-            ),
-        )
+        g.indicators.insert(0, "Request body too large")
+    policy = api.config["TELEMETRY"]
+    event, details = collect(
+        policy, peer=request.remote_addr, method=request.method, path=request.path,
+        protocol=request.environ.get("SERVER_PROTOCOL", "")[:32], headers=g.headers,
+        query=g.query, body=g.data or b"", mimetype=request.mimetype,
+        request_size=len(g.data) if g.data is not None else request.content_length,
+        response_size=0 if request.method == "HEAD" else response.content_length,
+        status=response.status_code, duration_ms=(perf_counter() - g.started) * 1000,
+        indicators=g.indicators, limited=response.status_code == 431,
+    )
+    details["received_at"] = g.received
+    try:
+        storage.save(DB, event, details, policy.event_bytes)
+    except sqlite3.Error:
+        api.logger.error("Could not persist HTTP event")
     return response
 
 
@@ -126,6 +156,8 @@ for path in DECOY_CODES:
 
 @api.errorhandler(404)
 @api.errorhandler(405)
+@api.errorhandler(414)
+@api.errorhandler(431)
 @api.errorhandler(413)
 def error(exc):
     response = exc.get_response()
@@ -157,6 +189,19 @@ def protect(response):
         "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
     )
     return response
+
+
+intelligence = Blueprint("intelligence", __name__, url_prefix="/api/intelligence")
+
+
+@intelligence.get("/events/<int:event_id>")
+def event_detail(event_id):
+    if event_id > 2**63 - 1:
+        abort(404)
+    event = storage.get_event(DB, event_id)
+    if event is None:
+        abort(404)
+    return event
 
 
 RANGES = {
@@ -259,8 +304,9 @@ def event_page(db, start, end):
     total = db.execute(f"SELECT count(*) FROM events WHERE {where}", args).fetchone()[0]
     pages = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
     page = min(pages, max(1, request.args.get("page", 1, type=int)))
+    order = "ASC" if request.args.get("sort") == "oldest" else "DESC"
     rows = db.execute(f"""SELECT id, created, ip, method, path, status, signal FROM events
-                          WHERE {where} ORDER BY created DESC, id DESC LIMIT ? OFFSET ?""",
+                          WHERE {where} ORDER BY created {order}, id {order} LIMIT ? OFFSET ?""",
                       [*args, PAGE_SIZE, (page - 1) * PAGE_SIZE])
     events = [dict(row) for row in rows]
     for event in events:
@@ -268,16 +314,33 @@ def event_page(db, start, end):
     return dict(events=events, total=total, page=page, pages=pages)
 
 
-@admin.get("/")
-def dashboard():
-    now = datetime.now(timezone.utc)
+def time_window(now):
     period = request.args.get("range", "1h")
     if period not in RANGES:
         period = "1h"
     _, minutes, interval = RANGES[period]
     end = now.replace(second=0, microsecond=0) + timedelta(minutes=1)
     start = end - timedelta(minutes=minutes)
-    with closing(sqlite3.connect(DB)) as db:
+    return period, minutes, interval, start, end
+
+
+@intelligence.get("/events")
+def event_list():
+    period, _, _, start, end = time_window(datetime.now(timezone.utc))
+    with closing(storage.connect(DB)) as db:
+        db.row_factory = sqlite3.Row
+        db.execute("BEGIN")
+        return dict(period=period, **event_page(db, start, end))
+
+
+admin.register_blueprint(intelligence)
+
+
+@admin.get("/")
+def dashboard():
+    now = datetime.now(timezone.utc)
+    period, minutes, interval, start, end = time_window(now)
+    with closing(storage.connect(DB)) as db:
         db.row_factory = sqlite3.Row
         db.execute("BEGIN")
         series, step, summary = traffic(db, start, end, minutes, interval)
