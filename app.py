@@ -12,6 +12,7 @@ from time import perf_counter
 
 from flask import Blueprint, Flask, Response, abort, g, render_template, request
 
+from intelligence import queries, worker
 from telemetry import storage
 from telemetry.collector import collect
 from telemetry.config import load_policy
@@ -46,6 +47,7 @@ def initialize():
             ip TEXT, method TEXT, path TEXT, status INTEGER, signal TEXT)""")
         db.execute("CREATE INDEX IF NOT EXISTS events_created ON events(created)")
         storage.migrate(db)
+        worker.migrate(db)
 
 
 @api.before_request
@@ -201,6 +203,9 @@ def event_detail(event_id):
     event = storage.get_event(DB, event_id)
     if event is None:
         abort(404)
+    with queries.snapshot(DB) as db:
+        row = db.execute("SELECT session_id FROM session_events WHERE event_id=?", (event_id,)).fetchone()
+        event["session_id"] = row[0] if row else None
     return event
 
 
@@ -333,6 +338,42 @@ def event_list():
         return dict(period=period, **event_page(db, start, end))
 
 
+def session_results():
+    now = datetime.now(timezone.utc)
+    period, _, _, start, _ = time_window(now)
+    with queries.snapshot(DB) as db:
+        try:
+            data = queries.inventory(db, request.args, start.timestamp(), now.timestamp(),
+                                     request.args.get("page", 1, type=int))
+        except ValueError:
+            abort(400, "Risk must be between 0 and 100")
+    return dict(period=period, updated=now.strftime("%H:%M:%S"), **data)
+
+
+@admin.get("/sessions")
+def sessions_page():
+    return render_template("index.html", sessions_page=True, ranges=RANGES, **session_results())
+
+
+@intelligence.get("/sessions")
+def sessions_api():
+    return session_results()
+
+
+@intelligence.get("/sessions/<sid>")
+def session_detail(sid):
+    with queries.snapshot(DB) as db:
+        result = queries.detail(db, sid, datetime.now(timezone.utc).timestamp())
+    return result or abort(404)
+
+
+@intelligence.get("/sessions/<sid>/events")
+def session_events(sid):
+    with queries.snapshot(DB) as db:
+        result = queries.timeline(db, sid, request.args.get("page", 1, type=int))
+    return result or abort(404)
+
+
 admin.register_blueprint(intelligence)
 
 
@@ -358,11 +399,15 @@ def dashboard():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("service", choices=["api", "admin"])
+    parser.add_argument("service", choices=["api", "admin", "worker", "process-once"])
     service = parser.parse_args().service
     initialize()
     logging.getLogger("werkzeug").setLevel(logging.WARNING)
-    if service == "admin":
+    if service == "worker":
+        worker.run(DB)
+    elif service == "process-once":
+        print(f"Processed {worker.process(DB)} events")
+    elif service == "admin":
         password = os.getenv("ADMIN_PASSWORD")
         if not password:
             password = secrets.token_urlsafe(18)
