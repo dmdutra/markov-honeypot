@@ -1,0 +1,17 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+/.aws/
+
+# SQLite events and journal files
+/instance/*.sqlite3
+/instance/*.sqlite3-*

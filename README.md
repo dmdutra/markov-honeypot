@@ -47,6 +47,15 @@ done
 curl http://127.0.0.1:8080/unknown-route
 ```
 
+## Simulated routes
+
+The `DECOYS` groups in `app.py` map common wordlist paths to fixed JSON
+responses. For example, `/admin/` returns 401 and `/backup.zip` returns 403.
+GET and POST work with or without a trailing slash. These routes never
+serve files or authenticate users. They trigger a `Route probing` alert
+unless a more specific rule matches. Add paths to either group and restart
+the API to extend coverage.
+
 ## Monitoring and storage
 
 The dashboard refreshes every 10 seconds and shows all-time totals and the

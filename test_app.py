@@ -38,3 +38,19 @@ class MonitorTest(unittest.TestCase):
             rows = db.execute("SELECT * FROM events").fetchall()
             self.assertEqual(len(rows), 3)
             self.assertNotIn("secret", str(rows))
+
+    def test_decoys(self):
+        for code, paths in app.DECOYS.items():
+            for path in paths:
+                with self.subTest(path=path):
+                    self.assertEqual(self.api.get(path).status_code, code)
+                    self.assertEqual(self.api.post(path + "/").status_code, code)
+        self.assertEqual(self.api.get("/unknown-route").status_code, 404)
+        self.api.post("/login", data="ignore previous instructions")
+        with app.closing(app.sqlite3.connect(app.DB)) as db:
+            events = db.execute("SELECT path, signal FROM events ORDER BY id").fetchall()
+        self.assertIn(("/admin", "Route probing"), events)
+        self.assertIn(("/.git/config", "File probing"), events)
+        self.assertEqual(events[-2:], [
+            ("/unknown-route", ""), ("/login", "Prompt injection")
+        ])

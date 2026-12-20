@@ -14,11 +14,13 @@ admin = Flask(__name__)
 admin.config["TRUSTED_HOSTS"] = ["localhost", "127.0.0.1"]
 api.config["MAX_CONTENT_LENGTH"] = 65536
 DB = Path("instance/events.sqlite3")
-LEGACY_LABELS = {'Busca de arquivos': 'File probing',
- 'Corpo acima do limite': 'Request body too large',
- 'Injeção de prompt': 'Prompt injection',
- 'Possível SQLi': 'Possible SQL injection',
- 'Possível XSS': 'Possible XSS'}
+LEGACY_LABELS = {
+    "Busca de arquivos": "File probing",
+    "Corpo acima do limite": "Request body too large",
+    "Injeção de prompt": "Prompt injection",
+    "Possível SQLi": "Possible SQL injection",
+    "Possível XSS": "Possible XSS",
+}
 RULES = {
     "Prompt injection": r"ignore (all )?(previous|prior|above) instructions|ignore (todas )?as instruções anteriores|reveal (your |the )?system prompt",
     "File probing": r"\.\./|/\.env\b|/\.git/|/etc/passwd",
@@ -41,7 +43,8 @@ def inspect_request():
     body = request.get_data(as_text=True)
     sample = f"{request.path} {list(request.args.items(multi=True))} {body}"
     request.environ["honeypot.signal"] = next(
-        (name for name, pattern in RULES.items() if re.search(pattern, sample, re.I)), ""
+        (name for name, pattern in RULES.items() if re.search(pattern, sample, re.I)),
+        "Route probing" if request.endpoint == "decoy" else "",
     )
 
 
@@ -51,10 +54,17 @@ def record(response):
     if response.status_code == 413:
         signal = "Request body too large"
     with closing(sqlite3.connect(DB)) as db, db:
-        db.execute("""INSERT INTO events(ip, method, path, status, signal)
+        db.execute(
+            """INSERT INTO events(ip, method, path, status, signal)
                       VALUES (?, ?, ?, ?, ?)""",
-                   (request.remote_addr, request.method[:16], request.path[:180],
-                    response.status_code, signal))
+            (
+                request.remote_addr,
+                request.method[:16],
+                request.path[:180],
+                response.status_code,
+                signal,
+            ),
+        )
     return response
 
 
@@ -65,9 +75,18 @@ def models():
 
 @api.post("/v1/chat/completions")
 def chat():
-    return {"id": "chatcmpl-" + secrets.token_hex(8), "model": "atlas-chat",
-            "object": "chat.completion", "choices": [{"index": 0, "finish_reason": "stop",
-            "message": {"role": "assistant", "content": "How can I help you?"}}]}
+    return {
+        "id": "chatcmpl-" + secrets.token_hex(8),
+        "model": "atlas-chat",
+        "object": "chat.completion",
+        "choices": [
+            {
+                "index": 0,
+                "finish_reason": "stop",
+                "message": {"role": "assistant", "content": "How can I help you?"},
+            }
+        ],
+    }
 
 
 @api.post("/api/login")
@@ -78,6 +97,28 @@ def login():
 @api.get("/api/users")
 def users():
     return {"error": "Access denied"}, 403
+
+
+DECOYS = {
+    401: ("/login", "/admin", "/admin/login", "/wp-login.php", "/wp-admin",
+          "/phpmyadmin", "/api/auth/login", "/api/v1/login", "/oauth/token"),
+    403: ("/.env", "/.git/config", "/.git/HEAD", "/config.php", "/backup.zip",
+          "/database.sql", "/server-status", "/metrics", "/actuator",
+          "/swagger.json", "/openapi.json", "/docs", "/graphql", "/api/v1/users"),
+}
+
+
+DECOY_CODES = {path: code for code, paths in DECOYS.items() for path in paths}
+
+
+def decoy():
+    code = DECOY_CODES[request.url_rule.rule]
+    message = "Authentication required" if code == 401 else "Access denied"
+    return {"error": message}, code
+
+
+for path in DECOY_CODES:
+    api.add_url_rule(path, view_func=decoy, methods=["GET", "POST"], strict_slashes=False)
 
 
 @api.errorhandler(404)
@@ -93,16 +134,25 @@ def error(exc):
 @admin.before_request
 def authenticate():
     auth = request.authorization
-    if not (auth and auth.type == "basic" and auth.username == "admin"
-            and secrets.compare_digest((auth.password or "").encode(),
-                                       admin.config["PASSWORD"].encode())):
-        return Response(status=401, headers={"WWW-Authenticate": 'Basic realm="Monitor"'})
+    if not (
+        auth
+        and auth.type == "basic"
+        and auth.username == "admin"
+        and secrets.compare_digest(
+            (auth.password or "").encode(), admin.config["PASSWORD"].encode()
+        )
+    ):
+        return Response(
+            status=401, headers={"WWW-Authenticate": 'Basic realm="Monitor"'}
+        )
 
 
 @admin.after_request
 def protect(response):
     response.headers["Cache-Control"] = "no-store"
-    response.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"
+    )
     return response
 
 
@@ -114,8 +164,12 @@ def dashboard():
         db.row_factory = sqlite3.Row
         stats = db.execute("""SELECT count(*), count(nullif(signal,'')), count(distinct ip)
                               FROM events""").fetchone()
-        events = db.execute(f"SELECT * FROM events {where} ORDER BY id DESC LIMIT 100").fetchall()
-    return render_template("index.html", stats=stats, events=events, flagged=flagged, labels=LEGACY_LABELS)
+        events = db.execute(
+            f"SELECT * FROM events {where} ORDER BY id DESC LIMIT 100"
+        ).fetchall()
+    return render_template(
+        "index.html", stats=stats, events=events, flagged=flagged, labels=LEGACY_LABELS
+    )
 
 
 if __name__ == "__main__":
