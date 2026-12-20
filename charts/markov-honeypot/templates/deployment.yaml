@@ -102,10 +102,14 @@ spec:
         - name: session-worker
           {{- include "markov-honeypot.container" . | nindent 10 }}
           command: ["python", "app.py", "worker"]
-          {{- with .Values.integrations.webhookSecret }}
+          {{- if or .Values.integrations.webhookSecret .Values.integrations.ipinfoSecret }}
           envFrom:
+            {{- range $secret := list .Values.integrations.webhookSecret .Values.integrations.ipinfoSecret }}
+            {{- if $secret }}
             - secretRef:
-                name: {{ . | quote }}
+                name: {{ $secret | quote }}
+            {{- end }}
+            {{- end }}
           {{- end }}
           {{- with .Values.worker.env }}
           env:

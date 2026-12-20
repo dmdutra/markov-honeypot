@@ -80,7 +80,7 @@ async function refresh(page = $("#pager").dataset.page, changed = false) {
     const targets = ["#updated","#cards","#count","tbody","#pager"];
     if (sessionsPage) targets.push("#jobs");
     else if (tokensPage || explorerPage) targets.push("#csrf");
-    else if (!integrationsPage) targets.push("#automation",".summary","#traffic small",".scale",".axis");
+    else if (!integrationsPage) targets.push("#geography","#automation",".summary","#traffic small",".scale",".axis");
     for (const selector of targets) {
       const current = $(selector);
       const next = doc.querySelector(selector);

@@ -1,0 +1,29 @@
+<section id="geography">
+  <div class="heading">
+    <h2>Global traffic</h2>
+    <div class="legend row"><span>Requests</span><span>Includes flagged</span></div>
+    <small>{{ "{:,}".format(geography.mapped) }} of {{ "{:,}".format(cards[0].value) }} requests mapped · {{ geography.locations }} locations</small>
+  </div>
+  <div class="geo-grid">
+    <div class="geo-world" role="group" aria-label="Approximate IP locations by request volume">
+      {% for point in geography.points|reverse %}
+      {% set description = point.label ~ ' · ' ~ point.requests ~ ' requests · ' ~ point.sources ~ ' IPs · ' ~ point.flagged ~ ' flagged' %}
+      <button type="button" class="geo-dot{{ ' flagged' if point.flagged }}" aria-label="{{ description }}"
+        style="left:{{ point.x }}%;top:{{ point.y }}%;--size:{{ 7 + (18 * (point.requests / geography.points[0].requests)**0.5)|round(1) }}px"></button>
+      {% endfor %}
+      <output id="geo-readout">Approximate locations · IPinfo</output>
+    </div>
+    <div class="geo-list">
+      <div><strong>Top locations</strong><small>Requests</small></div>
+      {% for point in geography.points[:8] %}
+      <div>
+        <span>{{ point.label }}</span><b>{{ "{:,}".format(point.requests) }}</b>
+        <i style="width:{{ 100 * point.requests / geography.points[0].requests }}%"></i>
+      </div>
+      {% else %}
+      <p>No coordinates available for this time range. Only public IPs with cached location data appear here.</p>
+      {% endfor %}
+      {% if geography.locations > 500 %}<small>Showing the 500 busiest locations.</small>{% endif %}
+    </div>
+  </div>
+</section>

@@ -52,6 +52,12 @@ def prune(path, days, batch=100):
             ORDER BY created LIMIT ?)""",
             (stamp, batch),
         ).rowcount
+        counts["ipinfo"] = db.execute(
+            """DELETE FROM ipinfo_cache WHERE ip IN (
+            SELECT c.ip FROM ipinfo_cache c WHERE NOT EXISTS
+            (SELECT 1 FROM http_telemetry t WHERE t.client_ip=c.ip) LIMIT ?)""",
+            (batch,),
+        ).rowcount
         for table, field in (
             ("external_events", "received"),
             ("webhook_outbox", "created"),

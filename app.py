@@ -14,7 +14,7 @@ from time import perf_counter
 from flask import Blueprint, Flask, Response, abort, g, render_template, request
 
 from intelligence import analysis, explorer, fingerprints, honeytokens, queries, retention, token_admin, worker
-from integrations import webhooks, admin as integration_admin
+from integrations import ipinfo, webhooks, admin as integration_admin
 from telemetry import storage
 from telemetry.collector import collect
 from telemetry.config import load_policy
@@ -55,6 +55,7 @@ def initialize():
         db.execute("CREATE INDEX IF NOT EXISTS events_created ON events(created)")
         storage.migrate(db)
         worker.migrate(db)
+        ipinfo.migrate(db)
         honeytokens.migrate(db)
         analysis.migrate(db)
         fingerprints.migrate(db)
@@ -235,6 +236,8 @@ def event_detail(event_id):
         abort(404)
     with queries.snapshot(DB) as db:
         row = db.execute("SELECT session_id FROM session_events WHERE event_id=?", (event_id,)).fetchone()
+        client = (event["telemetry"] or {}).get("client_ip")
+        event["ipinfo"] = ipinfo.detail(db, client)
         event["session_id"] = row[0] if row else None
         event["honeytokens"] = honeytokens.for_event(db, event_id)
     return event
@@ -432,11 +435,12 @@ def dashboard():
         series, step, summary = traffic(db, start, end, minutes, interval)
         cards = metrics(db, start, end, series, interval)
         automation = explorer.overview(db,start.timestamp(),end.timestamp())
+        geography = ipinfo.traffic(db, stamp(start), stamp(end))
         results = event_page(db, start, end)
         options = db.execute("""SELECT DISTINCT method, status FROM events
                                 WHERE created >= ? AND created < ?""", (stamp(start), stamp(end))).fetchall()
     return render_template(
-        "index.html", automation=automation, updated=now.strftime("%H:%M:%S"), ranges=RANGES, period=period,
+        "index.html", geography=geography, automation=automation, updated=now.strftime("%H:%M:%S"), ranges=RANGES, period=period,
         interval=interval, series=series, step=step, summary=summary, cards=cards,
         methods=sorted({r["method"] for r in options if r["method"]}),
         statuses=sorted({r["status"] for r in options if r["status"]}), **results

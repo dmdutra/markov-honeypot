@@ -158,3 +158,7 @@ to store these values for new events. A nonempty map replaces HEADER_POLICIES
 from telemetrySecret. Captured values may contain personal or internal network
 information. Recording a header does not make it trustworthy or change client
 address selection. Credential filters still apply.
+
+### Global traffic map
+
+See [IPinfo configuration](../../docs/ipinfo.md) for worker settings, privacy and cache behavior.

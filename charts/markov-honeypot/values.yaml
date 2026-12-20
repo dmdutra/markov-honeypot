@@ -28,6 +28,7 @@ persistence:
 
 worker:
   enabled: true
+  # Optional IPINFO_MODE: legacy or core. Sends public source IPs to IPinfo.
   env: {}
 
 resources:
@@ -61,3 +62,4 @@ honeytokens:
 integrations:
   ingestSecret: ""
   webhookSecret: ""
+  ipinfoSecret: ""

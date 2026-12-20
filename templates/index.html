@@ -99,6 +99,7 @@
     <dl class="summary">{% for label,value in summary.items() %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>
   </div>
 </section>
+{% include "geography.html" %}
 <section id="events">
   <div class="heading"><h2>Recent Events</h2><span id="count">{{ "{:,}".format(total) }}</span></div>
   <form id="filters">

@@ -82,6 +82,17 @@ async function investigate(event) {
     if (detail.ip !== event.source_ip) {
       $("#fields").append(element("dt","Peer IP"), element("dd",detail.ip));
     }
+    if (detail.ipinfo) {
+      const info = detail.ipinfo;
+      const location = [info.city, info.region, info.country].filter(Boolean).join(", ");
+      for (const [label, value] of [
+        ["IPinfo location", location], ["Coordinates", info.loc], ["Time zone", info.timezone],
+        ["Postal code", info.postal], ["ASN", info.asn], ["Organization", info.org],
+        ["Hostname", info.hostname], ["IPinfo lookup", new Date(info.fetched * 1000).toISOString()]
+      ]) {
+        if (value) $("#fields").append(element("dt", label), element("dd", value));
+      }
+    }
     showTelemetry(detail.telemetry);
     for (const token of detail.honeytokens || []) {
       const link = element("a","Honeytoken " + token.action + " · " + token.id.slice(0,10),"session-link");
@@ -126,3 +137,11 @@ $("#copy").onclick = async () => {
     $("#copy span").textContent = "Selected · copy manually";
   }
 };
+
+function inspectLocation(event) {
+  if (!event.target.matches(".geo-dot")) return;
+  $("#geo-readout").textContent = event.target.getAttribute("aria-label");
+}
+for (const type of ["mouseover", "focusin", "click"]) {
+  $("#overview").addEventListener(type, inspectLocation);
+}

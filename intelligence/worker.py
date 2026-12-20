@@ -7,7 +7,7 @@ import threading
 from contextlib import closing
 from uuid import uuid4
 
-from integrations import webhooks
+from integrations import ipinfo, webhooks
 from telemetry.storage import connect
 from . import analysis, fingerprints
 from .sessions import Settings, correlate, observe, risk
@@ -153,6 +153,8 @@ def process(path, settings=None, stop=None):
         fingerprints.process(db, settings, stop)
         analysis.process(db, settings, stop, hooks)
         webhooks.dispatch(db,hooks,stop)
+        if not stop or not stop.is_set():
+            ipinfo.process(db)
     return done
 
 

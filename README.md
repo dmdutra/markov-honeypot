@@ -12,6 +12,8 @@ Flask and SQLite. No cloud account or frontend build is required.
    fingerprints and uses Markov chains to find recurring sequences of actions.
 3. The **dashboard** on port `8081` shows traffic, alerts and session timelines.
    You can also create honeytokens and see when someone reuses them.
+   Optional [IPinfo enrichment](docs/ipinfo.md) adds a world map and network details.
+   Each successful lookup is cached in SQLite.
 
 The API keeps recording if the worker stops. Analysis resumes when it restarts.
 A similarity score or automation alert is a lead for investigation, not proof
