@@ -30,7 +30,7 @@
     </form>
     <div class="scroll">
       <table>
-        <thead><tr>{% for label in ['Session','State','Client IP','ASN','Country','User-Agent','Last seen (UTC)','Duration','Requests','Flagged','Risk',''] %}<th>{{ label }}</th>{% endfor %}</tr></thead>
+        <thead><tr>{% for label in ['Session','State','Client IP','ASN','Org','Country','User-Agent','Last seen (UTC)','Duration','Requests','Flagged','Risk',''] %}<th>{{ label }}</th>{% endfor %}</tr></thead>
         <tbody>
           {% for session in sessions %}
           <tr data-session="{{ session.id }}">
@@ -43,7 +43,7 @@
             <td><span class="risk {{ 'high' if session.risk >= 70 else 'medium' if session.risk else '' }}">{{ session.risk }}</span></td>
             <td>{{ icon('chevron-right') }}</td>
           </tr>
-          {% else %}<tr><td colspan="12" class="empty">No matching sessions. Pending requests require the session worker.</td></tr>{% endfor %}
+          {% else %}<tr><td colspan="13" class="empty">No matching sessions. Pending requests require the session worker.</td></tr>{% endfor %}
         </tbody>
       </table>
     </div>

@@ -14,7 +14,7 @@
 <svg aria-hidden="true" class="icon"><use href="/static/icons.svg#{{ name }}"></use></svg>
 {%- endmacro %}
 {% macro network_cells(row) -%}
-  {% for values in [row.asns|default([row.asn]), row.countries|default([row.country])] %}
+  {% for values in [row.asns|default([row.asn]), row.orgs|default([row.org]), row.countries|default([row.country])] %}
     <td class="network" title="{{ values|select|join(', ') }}">
       {{ values|first or '—' }}{% if values|length > 1 %} <small>+{{ values|length - 1 }}</small>{% endif %}
     </td>
@@ -124,7 +124,7 @@
   </form>
   <div class="scroll">
     <table>
-      <thead><tr>{% for column in ['Date and time (UTC)','Source IP','ASN','Country','Method','Request path','Status','Alert',''] %}<th>{{ column }}</th>{% endfor %}</tr></thead>
+      <thead><tr>{% for column in ['Date and time (UTC)','Source IP','ASN','Org','Country','Method','Request path','Status','Alert',''] %}<th>{{ column }}</th>{% endfor %}</tr></thead>
       <tbody>
       {% for event in events %}
         <tr data-event='{{ event|tojson }}'>
@@ -136,7 +136,7 @@
           <td>{{ icon('chevron-right') }}</td>
         </tr>
       {% else %}
-        <tr><td colspan="9" class="empty">No events match this time range and filters.</td></tr>
+        <tr><td colspan="10" class="empty">No events match this time range and filters.</td></tr>
       {% endfor %}
       </tbody>
     </table>

@@ -169,21 +169,27 @@ def enrich_page(db, rows, *, ip_field=None, group=None):
         field = "id"
     else:
         key, source, field = "c.ip", "ipinfo_cache c", ip_field
-    values = {row[field]: (set(), set()) for row in rows}
+    values = {row[field]: (set(), set(), set()) for row in rows}
     placeholders = ",".join("?" for _ in values)
-    for identifier, asn, country in db.execute(f"""
-            SELECT DISTINCT {key}, json_extract(c.data,'$.asn'),
+    for identifier, asn, org, country in db.execute(f"""
+            SELECT DISTINCT {key}, json_extract(c.data,'$.asn'), json_extract(c.data,'$.org'),
                    coalesce(json_extract(c.data,'$.country'),json_extract(c.data,'$.country_code'))
             FROM {source} WHERE {key} IN ({placeholders}) AND c.data IS NOT NULL""",
             tuple(values)):
-        networks, countries = values[identifier]
+        networks, organizations, countries = values[identifier]
         if asn:
             networks.add(asn)
+        if org:
+            # Legacy IPinfo includes the ASN in the organization string.
+            name = org.removeprefix(asn + " ").strip() if asn else org
+            if name and name != asn:
+                organizations.add(name)
         if country:
             countries.add(country)
     for row in rows:
-        networks, countries = values[row[field]]
+        networks, organizations, countries = values[row[field]]
         if group:
-            row.update(asns=sorted(networks), countries=sorted(countries))
+            row.update(asns=sorted(networks), orgs=sorted(organizations), countries=sorted(countries))
         else:
-            row.update(asn=next(iter(networks), None), country=next(iter(countries), None))
+            row.update(asn=next(iter(networks), None), org=next(iter(organizations), None),
+                       country=next(iter(countries), None))

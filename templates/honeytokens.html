@@ -26,7 +26,7 @@
       <button type="reset">Clear</button>
     </form>
     <div class="scroll"><table>
-      <thead><tr>{% for title in ['Label','Type','State','Location','Activations','ASN','Country','Last activation','Expires',''] %}<th>{{ title }}</th>{% endfor %}</tr></thead>
+      <thead><tr>{% for title in ['Label','Type','State','Location','Activations','ASN','Org','Country','Last activation','Expires',''] %}<th>{{ title }}</th>{% endfor %}</tr></thead>
       <tbody>
         {% for token in tokens %}
         <tr data-token="{{ token.id }}">
@@ -37,7 +37,7 @@
           <td>{{ timestamp(token.expires)[:19]|replace('T',' ') }}</td>
           <td>{{ icon('chevron-right') }}</td>
         </tr>
-        {% else %}<tr><td class="empty" colspan="10">No matching tokens. Generate a marker to get started.</td></tr>{% endfor %}
+        {% else %}<tr><td class="empty" colspan="11">No matching tokens. Generate a marker to get started.</td></tr>{% endfor %}
       </tbody>
     </table></div>
     <div id="pager" class="row" data-page="{{ page }}">Page {{ page }} of {{ pages }}

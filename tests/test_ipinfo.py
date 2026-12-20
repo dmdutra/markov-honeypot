@@ -144,20 +144,23 @@ def test_inventory_columns_from_cache(db, monkeypatch):
     worker.process(app.DB)
     assert admin("/api/intelligence/events").json["events"][0]["asn"] is None
     with db:
-        db.execute("""UPDATE ipinfo_cache SET data='{"asn":"AS64501","country":"Brazil"}'
+        db.execute("""UPDATE ipinfo_cache SET data='{"asn":"AS64501","org":"AS64501 Example Network","country":"Brazil"}'
                       WHERE ip='192.0.2.1'""")
-        db.execute("""UPDATE ipinfo_cache SET data='{"asn":"AS64502","country_code":"PT"}'
+        db.execute("""UPDATE ipinfo_cache SET data='{"asn":"AS64502","org":"Other Network","country_code":"PT"}'
                       WHERE ip='192.0.2.2'""")
     for url in ("/", "/sessions", "/fingerprints", "/actors", "/fingerprints/technical",
                 "/honeytokens", "/integrations"):
         page = admin(url)
         assert page.status_code == 200
         assert "<th>ASN</th>" in page.text and "<th>Country</th>" in page.text
+        assert "<th>Org</th>" in page.text and "Example Network" in page.text, url
         assert "AS64501" in page.text and "Brazil" in page.text, url
     sessions = admin("/api/intelligence/sessions").json["sessions"]
     assert {(s["asn"], s["country"]) for s in sessions} == {("AS64501", "Brazil"), ("AS64502", "PT")}
     signatures = admin("/api/intelligence/fingerprints/technical").json["items"]
     assert signatures[0]["asns"] == ["AS64501", "AS64502"]
+    assert signatures[0]["orgs"] == ["Example Network", "Other Network"]
+    assert {s["org"] for s in sessions} == {"Example Network", "Other Network"}
     assert signatures[0]["countries"] == ["Brazil", "PT"]
     assert "AS64501, AS64502" in admin("/fingerprints/technical").text
     with db:

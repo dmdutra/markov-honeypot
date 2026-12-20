@@ -73,9 +73,9 @@ SELECT coalesce(error, CASE WHEN fetched IS NULL THEN 'pending'
        count(*) FROM ipinfo_cache GROUP BY state;
 ```
 
-## ASN and country in tables
+## ASN, organization and country in tables
 
-Events, sessions and behavioral fingerprints show the cached ASN and country
+Events, sessions and behavioral fingerprints show the cached ASN, organization and country
 of the client IP. External events reuse existing cache entries only. Actor
 and technical fingerprint rows summarize the clients of linked sessions.
 Honeytoken rows use activation IPs. Hover over a value marked `+N` to see

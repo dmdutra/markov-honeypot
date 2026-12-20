@@ -30,8 +30,8 @@
     </form>
     <div class="scroll"><table>
       <thead><tr>
-      {% set columns = ['Actor','Review','Sessions','Client IPs','ASN','Country','Requests','Risk'] if actors else ['Session','Client IP','ASN','Country','Sample','Data','Classification','Score'] %}
-      {% if technical %}{% set columns = ['Signature','Type','Version','Sessions','Observations','ASN','Country','First seen'] %}{% endif %}
+      {% set columns = ['Actor','Review','Sessions','Client IPs','ASN','Org','Country','Requests','Risk'] if actors else ['Session','Client IP','ASN','Org','Country','Sample','Data','Classification','Score'] %}
+      {% if technical %}{% set columns = ['Signature','Type','Version','Sessions','Observations','ASN','Org','Country','First seen'] %}{% endif %}
       {% for label in columns + ['Last seen',''] %}<th>{{ label }}</th>{% endfor %}
       </tr></thead>
       <tbody>
@@ -50,7 +50,7 @@
           {% endif %}
           <td>{{ timestamp(item.last_seen)[:19]|replace('T',' ') }}</td><td>{{ icon('chevron-right') }}</td>
         </tr>
-        {% else %}<tr><td colspan="10" class="empty">No results. Check the time range, filters and worker status.</td></tr>{% endfor %}
+        {% else %}<tr><td colspan="11" class="empty">No results. Check the time range, filters and worker status.</td></tr>{% endfor %}
       </tbody>
     </table></div>
     <div id="pager" class="row" data-page="{{ page }}">Page {{ page }} of {{ pages }}
