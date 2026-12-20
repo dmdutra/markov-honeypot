@@ -25,7 +25,7 @@ for containers or [Helm](charts/markov-honeypot/README.md) for Kubernetes.
 Clone the repository and run the commands below from the project root.
 
 ```sh
-git clone https://github.com/dmdutra/ia-honeypot.git markov-honeypot
+git clone https://github.com/dmdutra/markov-honeypot.git markov-honeypot
 cd markov-honeypot
 ```
 
@@ -52,7 +52,11 @@ to stop the services.
 
 ### Build and run with Docker
 
-Requires Docker and Bash. Build the image and initialize the shared database.
+Requires Docker and Bash. To use the published Linux image (AMD64 or ARM64),
+replace the build command below with `docker pull ghcr.io/dmdutra/markov-honeypot:main`
+and `docker tag ghcr.io/dmdutra/markov-honeypot:main markov-honeypot:local`.
+
+To build from source and initialize the shared database, run the following commands.
 
 ```bash
 docker build -t markov-honeypot:local .

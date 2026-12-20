@@ -1,7 +1,7 @@
 image:
-  repository: markov-honeypot
-  tag: "0.1.0"
-  pullPolicy: IfNotPresent
+  repository: ghcr.io/dmdutra/markov-honeypot
+  tag: "main"
+  pullPolicy: Always
 imagePullSecrets: []
 
 admin:

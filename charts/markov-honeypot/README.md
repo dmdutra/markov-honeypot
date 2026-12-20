@@ -21,34 +21,46 @@ for the optional worker environment variables.
 See [technical signatures](../../docs/fingerprints.md) and
 [integration settings](../../docs/integrations.md) for the optional
 custom header list, worker notifications and private ingestion key.
-Publish a fresh image tag before upgrading.
 
 ## Install
 
-Run from the repository root with Docker, Helm and kubectl configured for
-your cluster. Choose a registry your cluster can pull from. The chart does
-not publish an image. Replace the example repository before running.
+Run from the repository root with Helm, kubectl and OpenSSL. All containers
+use `ghcr.io/dmdutra/markov-honeypot:main` (Linux AMD64 and ARM64).
+Wait for the first successful [image workflow](../../.github/workflows/container.yml)
+on `main`. For anonymous pulls, make the GHCR package public. For a private
+package, create a registry Secret in the namespace and configure
+`imagePullSecrets` as shown under Configuration.
 
 ```sh
-REPOSITORY=registry.example.com/team/markov-honeypot
-TAG=0.1.0
-docker build -t "$REPOSITORY:$TAG" .
-docker push "$REPOSITORY:$TAG"
-
 kubectl create namespace markov-honeypot
 openssl rand -hex 32 | tr -d '\n' | kubectl -n markov-honeypot create secret generic markov-honeypot-admin \
   --from-file=ADMIN_PASSWORD=/dev/stdin
 
 helm upgrade --install monitor ./charts/markov-honeypot \
-  --namespace markov-honeypot --set-string image.repository="$REPOSITORY" \
-  --set-string image.tag="$TAG" --wait --timeout 5m
+  --namespace markov-honeypot --wait --timeout 5m
 ```
 
 Skip namespace and Secret creation
 if they already exist. The password must be nonempty with no trailing
 newline. To use a managed Secret, set `admin.existingSecret` and
 `admin.passwordKey`. Restart the Deployment after rotating the password.
-Use a new image tag for each build.
+
+## Upgrades
+
+GitHub Actions publishes `main` on pushes to the main branch and preserves
+Git tags such as `v1.2.3`. Each build also publishes `sha-<full commit SHA>`.
+Pull requests run tests, lint the chart and build locally without publishing.
+
+The default pull policy is `Always`. Existing Pods keep running when `main`
+changes. To deploy a specific published commit, check it out and run:
+
+```sh
+helm upgrade monitor ./charts/markov-honeypot -n markov-honeypot \
+  --set-string image.tag="sha-$(git rev-parse HEAD)" --wait
+```
+
+Include your usual values file if you customized the installation.
+Set `image.repository` to use another registry.
 
 ## Verify
 
