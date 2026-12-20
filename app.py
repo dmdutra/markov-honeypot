@@ -1,4 +1,5 @@
 import logging
+import math
 import argparse
 import os
 import re
@@ -153,38 +154,142 @@ def authenticate():
 def protect(response):
     response.headers["Cache-Control"] = "no-store"
     response.headers["Content-Security-Policy"] = (
-        "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"
+        "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
     )
     return response
 
 
-def request_history(db, now):
-    end = now.replace(second=0, microsecond=0)
-    minutes = [end - timedelta(minutes=i) for i in reversed(range(60))]
-    counts = dict(db.execute(
-        """SELECT substr(created, 1, 16), count(*) FROM events
-           WHERE created >= ? AND created < ? GROUP BY 1""",
-        (minutes[0].strftime("%Y-%m-%d %H:%M:%S"),
-         (end + timedelta(minutes=1)).strftime("%Y-%m-%d %H:%M:%S")),
-    ))
-    return [(m.strftime("%H:%M"), counts.get(m.strftime("%Y-%m-%d %H:%M"), 0))
-            for m in minutes]
+RANGES = {
+    "15m": ("Last 15 minutes", 15, 1),
+    "1h": ("Last hour", 60, 1),
+    "6h": ("Last 6 hours", 360, 5),
+    "24h": ("Last 24 hours", 1440, 15),
+    "7d": ("Last 7 days", 10080, 60),
+}
+PAGE_SIZE = 25
+
+
+def stamp(moment):
+    return moment.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def traffic(db, start, end, minutes, interval):
+    rows = db.execute("""
+        SELECT (unixepoch(created) - unixepoch(?)) / 60 AS minute,
+               count(*), count(nullif(signal, ''))
+        FROM events WHERE created >= ? AND created < ? GROUP BY minute
+    """, (stamp(start), stamp(start), stamp(end)))
+    totals = [0] * minutes
+    alerts = [0] * minutes
+    for minute, total, flagged in rows:
+        totals[minute], alerts[minute] = total, flagged
+
+    series = []
+    for offset in range(0, minutes, interval):
+        moment = start + timedelta(minutes=offset)
+        window = slice(offset, offset + interval)
+        total, flagged = sum(totals[window]), sum(alerts[window])
+        series.append(dict(time=moment.strftime("%m-%d %H:%M" if minutes > 1440 else "%H:%M"),
+                           normal=total - flagged, flagged=flagged, rate=total / interval))
+    step = max(1, math.ceil(max(point["rate"] for point in series) / 4))
+    summary = {"Min": min(totals), "Max": max(totals),
+               "Avg": round(sum(totals) / minutes, 2), "Current": totals[-1]}
+    return series, step, summary
+
+
+def sparkline(values):
+    peak = max(values)
+    if not peak:
+        return ""
+    return " ".join(
+        f"{100 * i / (len(values) - 1):.2f},{34 - 32 * value / peak:.2f}"
+        for i, value in enumerate(values)
+    )
+
+
+def metrics(db, start, end, series, interval):
+    def values(left, right):
+        return db.execute("""
+            SELECT count(*), count(nullif(signal,'')), count(distinct ip)
+            FROM events WHERE created >= ? AND created < ?
+        """, (stamp(left), stamp(right))).fetchone()
+
+    previous_start = start - (end - start)
+    earliest = db.execute("SELECT min(created) FROM events").fetchone()[0]
+    previous = values(previous_start, start) if earliest and earliest <= stamp(previous_start) else None
+    labels = [("Total Requests", "activity", "teal"),
+              ("Flagged Requests", "shield-alert", "amber"),
+              ("Unique Source IPs", "globe", "blue")]
+    sources = [0] * len(series)
+    for bucket, count in db.execute("""
+        SELECT (unixepoch(created) - unixepoch(?)) / ?, count(distinct ip)
+        FROM events WHERE created >= ? AND created < ? GROUP BY 1
+    """, (stamp(start), interval * 60, stamp(start), stamp(end))):
+        sources[bucket] = count
+    histories = [
+        [point["normal"] + point["flagged"] for point in series],
+        [point["flagged"] for point in series],
+        sources,
+    ]
+    cards = []
+    for i, value in enumerate(values(start, end)):
+        label, icon, tone = labels[i]
+        trend = None
+        if previous and previous[i]:
+            trend = round(100 * (value - previous[i]) / previous[i], 1)
+        cards.append(dict(label=label, icon=icon, tone=tone, value=value,
+                          trend=trend, points=sparkline(histories[i])))
+    return cards
+
+
+def event_page(db, start, end):
+    clauses = ["created >= ?", "created < ?"]
+    args = [stamp(start), stamp(end)]
+    query = request.args.get("q", "").strip()
+    if query:
+        clauses.append("(instr(ip, ?) OR instr(lower(path), lower(?)))")
+        args.extend([query, query])
+    for field in ("method", "status"):
+        if value := request.args.get(field):
+            clauses.append(field + " = ?")
+            args.append(value)
+    if request.args.get("filter") == "alerts":
+        clauses.append("signal != ''")
+    where = " AND ".join(clauses)
+    total = db.execute(f"SELECT count(*) FROM events WHERE {where}", args).fetchone()[0]
+    pages = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
+    page = min(pages, max(1, request.args.get("page", 1, type=int)))
+    rows = db.execute(f"""SELECT id, created, ip, method, path, status, signal FROM events
+                          WHERE {where} ORDER BY created DESC, id DESC LIMIT ? OFFSET ?""",
+                      [*args, PAGE_SIZE, (page - 1) * PAGE_SIZE])
+    events = [dict(row) for row in rows]
+    for event in events:
+        event["signal"] = LEGACY_LABELS.get(event["signal"], event["signal"])
+    return dict(events=events, total=total, page=page, pages=pages)
 
 
 @admin.get("/")
 def dashboard():
-    flagged = request.args.get("filter") == "alerts"
-    where = "WHERE signal != ''" if flagged else ""
+    now = datetime.now(timezone.utc)
+    period = request.args.get("range", "1h")
+    if period not in RANGES:
+        period = "1h"
+    _, minutes, interval = RANGES[period]
+    end = now.replace(second=0, microsecond=0) + timedelta(minutes=1)
+    start = end - timedelta(minutes=minutes)
     with closing(sqlite3.connect(DB)) as db:
         db.row_factory = sqlite3.Row
-        history = request_history(db, datetime.now(timezone.utc))
-        stats = db.execute("""SELECT count(*), count(nullif(signal,'')), count(distinct ip)
-                              FROM events""").fetchone()
-        events = db.execute(
-            f"SELECT * FROM events {where} ORDER BY id DESC LIMIT 100"
-        ).fetchall()
+        db.execute("BEGIN")
+        series, step, summary = traffic(db, start, end, minutes, interval)
+        cards = metrics(db, start, end, series, interval)
+        results = event_page(db, start, end)
+        options = db.execute("""SELECT DISTINCT method, status FROM events
+                                WHERE created >= ? AND created < ?""", (stamp(start), stamp(end))).fetchall()
     return render_template(
-        "index.html", stats=stats, history=history, events=events, flagged=flagged, labels=LEGACY_LABELS
+        "index.html", updated=now.strftime("%H:%M:%S"), ranges=RANGES, period=period,
+        interval=interval, series=series, step=step, summary=summary, cards=cards,
+        methods=sorted({r["method"] for r in options if r["method"]}),
+        statuses=sorted({r["status"] for r in options if r["status"]}), **results
     )
 
 

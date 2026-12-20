@@ -1,100 +1,140 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="refresh" content="10">
-<title>Sentinel · API Monitor</title>
-<style>
-*{box-sizing:border-box}
-body{margin:0;background:#f4f6fa;color:#17243a;font:15px system-ui}
-header{background:#122139;color:white}
-main,header div{width:min(1120px,93%);margin:auto}
-header div,nav,section{display:flex;align-items:center;gap:16px}
-header div{height:68px;font-size:19px;font-weight:700}
-svg{color:#55dfbc}
-small{font-size:13px;font-weight:450;color:#607089}
-header small{margin-left:auto;color:#bbeada}
-h1{margin:40px 0 6px;letter-spacing:-1px}
-section{margin:26px 0}
-article,aside{background:white;border:1px solid #dde4ed;border-radius:14px;overflow:auto}
-article{flex:1;padding:22px;color:#53647b}
-strong{display:block;font-size:34px;color:#182741;margin-top:8px}
-article:nth-child(2) strong{color:#bd501e}
-nav{padding:20px;gap:6px;flex-wrap:wrap}
-h2{font-size:18px;margin:0 auto 0 0}
-a{padding:8px 12px;border-radius:8px;text-decoration:none;color:#52627b;font-size:14px}
-.active{background:#def5ef;color:#086551;font-weight:600}
-table{border-collapse:collapse;width:100%;text-align:left;white-space:nowrap;font:13px monospace}
-th,td{padding:16px;border-top:1px solid #e8edf3}
-th{background:#f9fafc;font:600 13px system-ui;color:#58677d}
-b{background:#fff0df;color:#a74417;border-radius:6px;padding:5px;font:600 13px system-ui}
-.empty{text-align:center;padding:60px 10px;color:#596984;font:15px system-ui}
-.traffic{padding:20px;margin-bottom:26px}
-.traffic h2{margin-bottom:5px}
-.chart{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px;margin-top:25px}
-.series{display:grid;grid-template-columns:auto 1fr;column-gap:10px;min-width:0}
-.scale{display:flex;flex-direction:column;justify-content:space-between;text-align:right;height:150px;line-height:0;font-variant-numeric:tabular-nums}
-.plot{display:flex;height:150px;margin-bottom:8px;border-bottom:1px solid #cad5df;background:linear-gradient(#e8edf3 1px,transparent 1px) 0 0/100% 25%}
-.bucket{flex:1;display:flex;align-items:end;padding:0 min(2px,.18vw)}
-.bucket:hover{background:#def5ef}
-.summary{margin:0;border-left:1px solid #dde4ed;padding-left:24px;align-self:center;font-variant-numeric:tabular-nums}
-.summary div{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:8px 0}
-.summary dt{color:#53647b;font-size:14px}
-.summary dd{margin:0;font-size:21px;font-weight:600}
-.summary div:last-child dd{color:#08765f}
-@media(max-width:640px){
-.chart{grid-template-columns:1fr;gap:16px}
-.summary{display:flex;justify-content:space-around;border:0;border-top:1px solid #dde4ed;padding:6px 0 0}
-.summary div{flex-direction:column;gap:2px}
-.axis span:nth-child(even){display:none}
-}
-.bucket i{position:relative;width:100%;background:#118571;border-radius:3px 3px 0 0;min-height:2px}
-.axis{grid-column:2;display:flex;justify-content:space-between;font-variant-numeric:tabular-nums}
-@media(max-width:640px){section{gap:5px}article{padding:12px 6px;font-size:12px}strong{font-size:24px}h2{width:100%}}
-</style>
-<header><div><svg width="28" height="32" viewBox="0 0 28 32" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2 26 7v9L14 30 2 16V7Z"/><circle cx="14" cy="14" r="5"/></svg>Sentinel <small>↻ Refreshes every 10 seconds</small></div></header>
-<main>
-<h1>API traffic</h1>
-<small>All-time totals · Times in UTC</small>
-<section>
-{% for label in ['Requests','Flagged','Unique IPs'] %}
-<article>{{ label }}<strong>{{ stats[loop.index0] }}</strong></article>
-{% endfor %}
-</section>
-{% set counts = history | map(attribute=1) | list %}
-{% set peak = counts | max %}
-<aside class="traffic">
-<h2>Requests per minute</h2>
-<small>Last 60 minutes · {{ counts | sum }} requests · Current minute in progress</small>
-{% set step = [1, (peak + 3) // 4] | max %}
-<div class="chart">
-<div class="series">
-<small class="scale">{% for tick in range(4, -1, -1) %}<span>{{ tick * step }}</span>{% endfor %}</small>
-<div class="plot">
-{% for minute, count in history %}
-<div class="bucket" title="{{ minute }} UTC · {{ count }} requests">
-{% if count %}<i style="height:{{ 100 * count / (4 * step) }}%"></i>{% endif %}
-</div>
-{% endfor %}
-</div>
-<small class="axis">{% for index in [0, 15, 30, 45, 59] %}<span>{{ history[index][0] }}</span>{% endfor %}</small>
-</div>
-<dl class="summary" aria-label="Requests per minute">
-<div><dt>Min</dt><dd>{{ counts | min }}</dd></div>
-<div><dt>Max</dt><dd>{{ peak }}</dd></div>
-<div><dt>Current</dt><dd>{{ counts[-1] }}</dd></div>
-</dl>
-</div>
+<title>Security Overview · Sentinel</title>
+<link rel="icon" href="/static/shield.svg">
+<link rel="stylesheet" href="/static/dashboard.css">
+<script defer src="/static/dashboard.js"></script>
+</head>
+{% macro icon(name) -%}
+<svg aria-hidden="true" class="icon"><use href="/static/icons.svg#{{ name }}"></use></svg>
+{%- endmacro %}
+{% macro metric(card) %}
+<article class="card {{ card.tone }}">
+  <div class="row"><span class="tile">{{ icon(card.icon) }}</span>{{ card.label }}</div>
+  <div class="row number">{{ "{:,}".format(card.value) if card.value is not none else '—' }}
+    {% if card.trend is not none %}<small title="Compared with the previous period">{{ "%+.1f"|format(card.trend) }}%</small>{% endif %}
+  </div>
+  {% if card.points %}<svg class="spark" viewBox="0 0 100 36" preserveAspectRatio="none" aria-hidden="true"><polyline points="{{ card.points }}"/></svg>{% endif %}
+</article>
+{% endmacro %}
+<body>
+<aside id="sidebar">
+  <a class="brand" href="#overview">{{ icon('shield-check') }}<span>Sentinel</span></a>
+  <nav aria-label="Main navigation">
+  {% for group, links in [
+    ('Monitor', [('Overview','layout-dashboard','overview'),('Live Traffic','activity','traffic'),('Events','logs','events')]),
+    ('Intelligence', [('Attack Sessions','layers',''),('Threat Actors','users',''),('Fingerprints','fingerprint',''),('Honeytokens','key-round','')]),
+    ('System', [('Settings','settings',''),('System Health','heart-pulse','')])] %}
+    <h3>{{ group }}</h3>
+    {% for label, symbol, target in links %}
+      {% if target %}
+      <a href="#{{ target }}" title="{{ label }}" aria-label="{{ label }}">{{ icon(symbol) }}<span>{{ label }}</span></a>
+      {% else %}
+      <button disabled title="Unavailable" aria-label="{{ label }} unavailable">{{ icon(symbol) }}<span>{{ label }}</span>{{ icon('lock-keyhole') }}</button>
+      {% endif %}
+    {% endfor %}
+  {% endfor %}
+  </nav>
+  <footer id="health">{{ icon('database') }}<span>Database connected</span></footer>
 </aside>
-<aside>
-<nav><h2>Recent events</h2><a class="{{ 'active' if not flagged }}" href="/">All</a><a class="{{ 'active' if flagged }}" href="/?filter=alerts">Flagged</a></nav>
-<table>
-<thead><tr>{% for column in ['Date and time','Source IP','Method','Path','HTTP','Alert'] %}<th>{{ column }}</th>{% endfor %}</tr></thead>
-<tbody>
-{% for event in events %}
-<tr><td>{{ event.created }}</td><td>{{ event.ip }}</td><td>{{ event.method }}</td><td>{{ event.path }}</td><td>{{ event.status }}</td><td>{% if event.signal %}<b>{{ labels.get(event.signal, event.signal) }}</b>{% else %}—{% endif %}</td></tr>
-{% else %}
-<tr><td colspan="6" class="empty">{{ 'No alerts recorded.' if flagged else 'Waiting for the first API request.' }}</td></tr>
-{% endfor %}
-</tbody></table></aside>
-</main></html>
+<div class="workspace">
+<header>
+  <button id="toggle" aria-controls="sidebar" aria-label="Toggle sidebar">{{ icon('panel-left') }}</button>
+  <div class="crumb row">Monitor {{ icon('chevron-right') }} <span id="location">Overview</span></div>
+  <div class="tools row">
+    <span id="live" role="status">Live</span>
+    <span class="updated">Updated <time id="updated">{{ updated }}</time> UTC</span>
+    <label class="range">{{ icon('clock-3') }}<select id="range" aria-label="Time range">
+      {% for key, item in ranges.items() %}<option value="{{ key }}" {{ 'selected' if key == period }}>{{ item[0] }}</option>{% endfor %}
+    </select></label>
+    <button id="auto" aria-pressed="true" title="Toggle automatic refresh">Auto · 10s</button>
+    <button id="refresh" aria-label="Refresh now">{{ icon('refresh-cw') }}</button>
+  </div>
+</header>
+<main id="overview">
+<h1>Security Overview</h1>
+<p>Monitor API activity, investigate suspicious requests, and identify emerging threats.</p>
+<div id="cards">{% for card in cards %}{{ metric(card) }}{% endfor %}</div>
+<section id="traffic">
+  <div class="heading">
+    <h2>Requests per Minute</h2>
+    <div class="legend row"><span>Normal</span><span>Flagged</span></div>
+    <small>{{ interval }} min {{ 'averages' if interval > 1 else 'intervals' }} · UTC</small>
+  </div>
+  <div class="chart">
+    <div class="series">
+      <div class="scale">{% for tick in range(4,-1,-1) %}<span>{{ tick * step }}</span>{% endfor %}</div>
+      <div class="plot" tabindex="0" role="group" aria-label="Requests per minute. Use arrow keys to inspect intervals.">
+        {% for point in series %}
+        <div class="bucket" data-tip="{{ point.time }} UTC · {{ point.normal }} normal · {{ point.flagged }} flagged">
+          {% for kind in ['normal','flagged'] %}
+          {% if point[kind] %}<i class="{{ kind }}" style="height:{{ 25 * point[kind] / (step * interval) }}%"></i>{% endif %}
+          {% endfor %}
+        </div>
+        {% endfor %}
+      </div>
+      <div class="axis">{% for i in range(7) %}<span>{{ series[((series|length - 1)*i/6)|round|int].time }}</span>{% endfor %}</div>
+    </div>
+    <dl class="summary">{% for label,value in summary.items() %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>
+  </div>
+</section>
+<section id="events">
+  <div class="heading"><h2>Recent Events</h2><span id="count">{{ "{:,}".format(total) }}</span></div>
+  <form id="filters">
+    <label class="search">{{ icon('search') }}<input type="search" name="q" aria-label="Search IP or path" placeholder="Search IP or request path" value="{{ request.args.get('q','') }}"></label>
+    {% for name, label, items in [('method','Method',methods),('status','Status',statuses)] %}
+    <select name="{{ name }}" aria-label="HTTP {{ label }}">
+      <option value="">{{ label }}</option>
+      {% set chosen = request.args.get(name,'') %}
+      {% if chosen and chosen not in items|map('string')|list %}<option selected>{{ chosen }}</option>{% endif %}
+      {% for item in items %}<option {{ 'selected' if chosen == item|string }}>{{ item }}</option>{% endfor %}
+    </select>
+    {% endfor %}
+    <label class="check"><input type="checkbox" name="filter" value="alerts" {{ 'checked' if request.args.get('filter')=='alerts' }}>Flagged only</label>
+    <button type="reset">Clear</button>
+  </form>
+  <div class="scroll">
+    <table>
+      <thead><tr>{% for column in ['Date and time (UTC)','Source IP','Method','Request path','Status','Alert',''] %}<th>{{ column }}</th>{% endfor %}</tr></thead>
+      <tbody>
+      {% for event in events %}
+        <tr data-event='{{ event|tojson }}'>
+          <td><button class="open" aria-label="Investigate event {{ event.id }}">{{ event.created }}</button></td>
+          <td>{{ event.ip }}</td><td><span class="method {{ 'get' if event.method=='GET' }}">{{ event.method }}</span></td>
+          <td class="path" title="{{ event.path }}">{{ event.path }}</td>
+          <td><span class="code c{{ event.status // 100 }}">{{ event.status }}</span></td>
+          <td>{% if event.signal %}<span class="alert">{{ icon('shield-alert') }}{{ event.signal }}</span>{% else %}—{% endif %}</td>
+          <td>{{ icon('chevron-right') }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" class="empty">No events match this time range and filters.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div id="pager" class="row" data-page="{{ page }}">Page {{ page }} of {{ pages }}
+    <button data-page="{{ page-1 }}" aria-label="Previous page" {{ 'disabled' if page==1 }}>{{ icon('chevron-left') }}</button>
+    <button data-page="{{ page+1 }}" aria-label="Next page" {{ 'disabled' if page==pages }}>{{ icon('chevron-right') }}</button>
+  </div>
+</section>
+</main>
+</div>
+<div id="tooltip" hidden role="tooltip"></div>
+<dialog aria-labelledby="detail-title">
+  <div class="heading"><h2 id="detail-title">Event investigation</h2><form method="dialog"><button aria-label="Close">{{ icon('x') }}</button></form></div>
+  <div class="details">
+    <h2 id="event-id"></h2>
+    <details open><summary>Request details</summary><dl id="fields"></dl></details>
+    <details open><summary>Detection</summary><p id="rule"></p></details>
+    <details open><summary>Event JSON</summary>
+      <button id="copy">{{ icon('copy') }}<span>Copy JSON</span></button>
+      <pre></pre>
+    </details>
+    <p>Query parameters, headers, bodies, severity and session data are not recorded.</p>
+  </div>
+</dialog>
+</body>
+</html>
