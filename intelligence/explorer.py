@@ -7,6 +7,7 @@ from time import time
 
 from flask import Blueprint, abort, render_template, request
 
+from integrations import ipinfo
 from telemetry.storage import connect
 
 from . import actors, fingerprints, queries
@@ -212,6 +213,10 @@ def routes(database, ranges):
             data = inventory(
                 db, kind, start, now, request.args, request.args.get("page", 1, type=int)
             )
+            if kind == "fingerprints":
+                ipinfo.enrich_page(db, data["items"], ip_field="client")
+            else:
+                ipinfo.enrich_page(db, data["items"], group=kind)
         return dict(**data, period=period, updated=queries.timestamp(now)[11:19], csrf=csrf())
 
     @bp.get("/actors")

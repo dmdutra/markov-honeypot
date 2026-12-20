@@ -352,6 +352,7 @@ def event_page(db, start, end):
                           WHERE {where} ORDER BY created {order}, id {order} LIMIT ? OFFSET ?""",
                       [*args, PAGE_SIZE, (page - 1) * PAGE_SIZE])
     events = [dict(row) for row in rows]
+    ipinfo.enrich_page(db, events, ip_field="source_ip")
     for event in events:
         event["signal"] = LEGACY_LABELS.get(event["signal"], event["signal"])
     return dict(events=events, total=total, page=page, pages=pages)
@@ -384,6 +385,7 @@ def session_results():
         try:
             data = queries.inventory(db, request.args, start.timestamp(), now.timestamp(),
                                      request.args.get("page", 1, type=int))
+            ipinfo.enrich_page(db, data["sessions"], ip_field="client")
         except ValueError:
             abort(400, "Risk must be between 0 and 100")
     return dict(period=period, updated=now.strftime("%H:%M:%S"), **data)

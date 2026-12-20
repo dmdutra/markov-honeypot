@@ -6,6 +6,7 @@ from time import time
 
 from flask import Blueprint, abort, current_app, render_template, request
 
+from integrations import ipinfo
 from telemetry.storage import connect
 from . import honeytokens as tokens
 from .queries import snapshot, timestamp
@@ -44,6 +45,7 @@ def routes(database, ranges):
         start = now - ranges[period][1]*60 if period != "all" else 0
         with snapshot(database()) as db:
             data = tokens.registry(db, now, start, request.args, request.args.get("page",1,type=int))
+            ipinfo.enrich_page(db, data["tokens"], group="honeytokens")
         return dict(**data, period=period,
                     updated=datetime.fromtimestamp(now, timezone.utc).strftime("%H:%M:%S"))
 

@@ -30,8 +30,8 @@
     </form>
     <div class="scroll"><table>
       <thead><tr>
-      {% set columns = ['Actor','Review','Sessions','Client IPs','Requests','Risk'] if actors else ['Session','Client IP','Sample','Data','Classification','Score'] %}
-      {% if technical %}{% set columns = ['Signature','Type','Version','Sessions','Observations','First seen'] %}{% endif %}
+      {% set columns = ['Actor','Review','Sessions','Client IPs','ASN','Country','Requests','Risk'] if actors else ['Session','Client IP','ASN','Country','Sample','Data','Classification','Score'] %}
+      {% if technical %}{% set columns = ['Signature','Type','Version','Sessions','Observations','ASN','Country','First seen'] %}{% endif %}
       {% for label in columns + ['Last seen',''] %}<th>{{ label }}</th>{% endfor %}
       </tr></thead>
       <tbody>
@@ -39,18 +39,18 @@
         <tr data-item="{{ item.id }}">
           <td><button class="open" title="{{ item.id }}">{{ item.name if actors else item.id[:10] }}</button></td>
           {% if technical %}
-          <td>{{ item.kind|replace('_',' ') }}</td><td>{{ item.version }}</td><td>{{ item.sessions }}</td><td>{{ item.observations }}</td>
+          <td>{{ item.kind|replace('_',' ') }}</td><td>{{ item.version }}</td><td>{{ item.sessions }}</td><td>{{ item.observations }}</td>{{ network_cells(item) }}
           <td>{{ timestamp(item.first_seen)[:19]|replace('T',' ') }}</td>
           {% elif actors %}
-          <td>{{ item.review|replace('_',' ') }}</td><td>{{ item.sessions }}</td><td>{{ item.ips }}</td>
+          <td>{{ item.review|replace('_',' ') }}</td><td>{{ item.sessions }}</td><td>{{ item.ips }}</td>{{ network_cells(item) }}
           <td>{{ item.total }}</td><td><span class="risk {{ 'high' if item.risk >= 70 else 'medium' if item.risk else '' }}">{{ item.risk }}</span></td>
           {% else %}
-          <td>{{ item.client }}</td><td>{{ item.samples }} / {{ item.total }}</td><td>{{ item.status }}</td>
+          <td>{{ item.client }}</td>{{ network_cells(item) }}<td>{{ item.samples }} / {{ item.total }}</td><td>{{ item.status }}</td>
           <td>{{ item.classification }}</td><td>{{ item.score }}</td>
           {% endif %}
           <td>{{ timestamp(item.last_seen)[:19]|replace('T',' ') }}</td><td>{{ icon('chevron-right') }}</td>
         </tr>
-        {% else %}<tr><td colspan="8" class="empty">No results. Check the time range, filters and worker status.</td></tr>{% endfor %}
+        {% else %}<tr><td colspan="10" class="empty">No results. Check the time range, filters and worker status.</td></tr>{% endfor %}
       </tbody>
     </table></div>
     <div id="pager" class="row" data-page="{{ page }}">Page {{ page }} of {{ pages }}

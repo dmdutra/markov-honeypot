@@ -1,3 +1,4 @@
+from time import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 
@@ -5,7 +6,7 @@ import pytest
 
 import app
 from integrations import ipinfo
-from intelligence import retention, worker
+from intelligence import honeytokens, retention, worker
 from telemetry.storage import connect
 
 
@@ -126,3 +127,39 @@ def test_backfill_and_cleanup(db):
     app.initialize()
     assert db.execute("SELECT ip FROM ipinfo_cache").fetchone()[0] == "8.8.8.8"
     assert retention.prune(app.DB, 1)["ipinfo"] == 1
+
+
+def test_inventory_columns_from_cache(db, monkeypatch):
+    monkeypatch.delenv("IPINFO_MODE")
+    monkeypatch.setattr(ipinfo, "lookup", lambda *_: pytest.fail("Unexpected lookup"))
+    record, value = honeytokens.generate("api_key", "test", 600, time())
+    with db:
+        honeytokens.register(db, record)
+        honeytokens.expose(db, record["id"], "test", time())
+        db.execute("""INSERT INTO external_events VALUES
+                      (1,'test','abc','sample',unixepoch(),unixepoch(),'192.0.2.1','low')""")
+    for ip in ["192.0.2.1", "192.0.2.2"]:
+        app.api.test_client().get("/admin", headers={"X-Test": value},
+                                  environ_overrides={"REMOTE_ADDR": ip})
+    worker.process(app.DB)
+    assert admin("/api/intelligence/events").json["events"][0]["asn"] is None
+    with db:
+        db.execute("""UPDATE ipinfo_cache SET data='{"asn":"AS64501","country":"Brazil"}'
+                      WHERE ip='192.0.2.1'""")
+        db.execute("""UPDATE ipinfo_cache SET data='{"asn":"AS64502","country_code":"PT"}'
+                      WHERE ip='192.0.2.2'""")
+    for url in ("/", "/sessions", "/fingerprints", "/actors", "/fingerprints/technical",
+                "/honeytokens", "/integrations"):
+        page = admin(url)
+        assert page.status_code == 200
+        assert "<th>ASN</th>" in page.text and "<th>Country</th>" in page.text
+        assert "AS64501" in page.text and "Brazil" in page.text, url
+    sessions = admin("/api/intelligence/sessions").json["sessions"]
+    assert {(s["asn"], s["country"]) for s in sessions} == {("AS64501", "Brazil"), ("AS64502", "PT")}
+    signatures = admin("/api/intelligence/fingerprints/technical").json["items"]
+    assert signatures[0]["asns"] == ["AS64501", "AS64502"]
+    assert signatures[0]["countries"] == ["Brazil", "PT"]
+    assert "AS64501, AS64502" in admin("/fingerprints/technical").text
+    with db:
+        db.execute("""UPDATE ipinfo_cache SET data='{"country":"<script>example</script>"}'""")
+    assert "&lt;script&gt;example&lt;/script&gt;" in admin("/").text

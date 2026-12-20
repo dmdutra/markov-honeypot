@@ -72,3 +72,12 @@ SELECT coalesce(error, CASE WHEN fetched IS NULL THEN 'pending'
        WHEN latitude IS NULL THEN 'no coordinates' ELSE 'mapped' END) AS state,
        count(*) FROM ipinfo_cache GROUP BY state;
 ```
+
+## ASN and country in tables
+
+Events, sessions and behavioral fingerprints show the cached ASN and country
+of the client IP. External events reuse existing cache entries only. Actor
+and technical fingerprint rows summarize the clients of linked sessions.
+Honeytoken rows use activation IPs. Hover over a value marked `+N` to see
+all known values for that column. A dash means the field is unavailable.
+These columns describe network origins, not an individual's nationality.

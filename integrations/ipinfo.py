@@ -149,3 +149,41 @@ def traffic(db, start, end):
                            sources=row['sources'], flagged=row['flagged']))
     return dict(points=points, mapped=rows[0]['mapped'] if rows else 0,
                 locations=rows[0]['locations'] if rows else 0)
+
+
+# Only fetch cached network data for the current page. Grouped rows can
+# represent several networks, including multiple IPs in the same ASN.
+_GROUPS = {
+    "actors": ("m.actor_id", "actor_sessions m JOIN attack_sessions s ON s.id=m.session_id", "s.client"),
+    "technical": ("m.fingerprint_id", "session_fingerprints m JOIN attack_sessions s ON s.id=m.session_id", "s.client"),
+    "honeytokens": ("h.token_id", "honeytoken_events h JOIN http_telemetry t USING(event_id)", "t.client_ip"),
+}
+
+
+def enrich_page(db, rows, *, ip_field=None, group=None):
+    if not rows:
+        return
+    if group:
+        key, source, address = _GROUPS[group]
+        source += f" JOIN ipinfo_cache c ON c.ip={address}"
+        field = "id"
+    else:
+        key, source, field = "c.ip", "ipinfo_cache c", ip_field
+    values = {row[field]: (set(), set()) for row in rows}
+    placeholders = ",".join("?" for _ in values)
+    for identifier, asn, country in db.execute(f"""
+            SELECT DISTINCT {key}, json_extract(c.data,'$.asn'),
+                   coalesce(json_extract(c.data,'$.country'),json_extract(c.data,'$.country_code'))
+            FROM {source} WHERE {key} IN ({placeholders}) AND c.data IS NOT NULL""",
+            tuple(values)):
+        networks, countries = values[identifier]
+        if asn:
+            networks.add(asn)
+        if country:
+            countries.add(country)
+    for row in rows:
+        networks, countries = values[row[field]]
+        if group:
+            row.update(asns=sorted(networks), countries=sorted(countries))
+        else:
+            row.update(asn=next(iter(networks), None), country=next(iter(countries), None))

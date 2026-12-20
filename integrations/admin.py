@@ -14,7 +14,7 @@ from intelligence import queries
 from intelligence.honeytokens import MARKER
 from telemetry.storage import connect
 
-from . import exports
+from . import exports, ipinfo
 
 
 def migrate(db):
@@ -91,7 +91,9 @@ def inventory(db, start, args):
         [*values, queries.PAGE_SIZE, (paging["page"] - 1) * queries.PAGE_SIZE],
     )
     counts = dict(db.execute("SELECT status,count(*) FROM webhook_outbox GROUP BY status"))
-    return dict(**paging, events=[dict(row) for row in rows], delivery=counts)
+    events = [dict(row) for row in rows]
+    ipinfo.enrich_page(db, events, ip_field="ip")
+    return dict(**paging, events=events, delivery=counts)
 
 
 def routes(database, ranges):

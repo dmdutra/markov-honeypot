@@ -212,3 +212,5 @@ tr[data-item]:hover{background:var(--raised)}
 .geo-list i{height:2px;position:absolute;bottom:-1px;background:var(--teal)}
 .geo-list p{color:var(--secondary);line-height:1.6}
 @media(max-width:960px){.geo-grid{grid-template-columns:1fr;padding:0 12px 12px;gap:8px}}
+td.network{max-width:164px;overflow:hidden;text-overflow:ellipsis;padding-inline:10px}
+td.network small{color:var(--teal)}

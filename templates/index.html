@@ -13,6 +13,13 @@
 {% macro icon(name) -%}
 <svg aria-hidden="true" class="icon"><use href="/static/icons.svg#{{ name }}"></use></svg>
 {%- endmacro %}
+{% macro network_cells(row) -%}
+  {% for values in [row.asns|default([row.asn]), row.countries|default([row.country])] %}
+    <td class="network" title="{{ values|select|join(', ') }}">
+      {{ values|first or '—' }}{% if values|length > 1 %} <small>+{{ values|length - 1 }}</small>{% endif %}
+    </td>
+  {% endfor %}
+{%- endmacro %}
 {% macro metric(card) %}
 <article class="card {{ card.tone }}">
   <div class="row"><span class="tile">{{ icon(card.icon) }}</span>{{ card.label }}</div>
@@ -117,19 +124,19 @@
   </form>
   <div class="scroll">
     <table>
-      <thead><tr>{% for column in ['Date and time (UTC)','Source IP','Method','Request path','Status','Alert',''] %}<th>{{ column }}</th>{% endfor %}</tr></thead>
+      <thead><tr>{% for column in ['Date and time (UTC)','Source IP','ASN','Country','Method','Request path','Status','Alert',''] %}<th>{{ column }}</th>{% endfor %}</tr></thead>
       <tbody>
       {% for event in events %}
         <tr data-event='{{ event|tojson }}'>
           <td><button class="open" aria-label="Investigate event {{ event.id }}">{{ event.created }}</button></td>
-          <td>{{ event.source_ip }}</td><td><span class="method {{ 'get' if event.method=='GET' }}">{{ event.method }}</span></td>
+          <td>{{ event.source_ip }}</td>{{ network_cells(event) }}<td><span class="method {{ 'get' if event.method=='GET' }}">{{ event.method }}</span></td>
           <td class="path" title="{{ event.path }}">{{ event.path }}</td>
           <td><span class="code c{{ event.status // 100 }}">{{ event.status }}</span></td>
           <td>{% if event.signal %}<span class="alert">{{ icon('shield-alert') }}{{ event.signal }}</span>{% else %}—{% endif %}</td>
           <td>{{ icon('chevron-right') }}</td>
         </tr>
       {% else %}
-        <tr><td colspan="7" class="empty">No events match this time range and filters.</td></tr>
+        <tr><td colspan="9" class="empty">No events match this time range and filters.</td></tr>
       {% endfor %}
       </tbody>
     </table>

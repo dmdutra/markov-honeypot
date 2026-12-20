@@ -30,20 +30,20 @@
     </form>
     <div class="scroll">
       <table>
-        <thead><tr>{% for label in ['Session','State','Client IP','User-Agent','Last seen (UTC)','Duration','Requests','Flagged','Risk',''] %}<th>{{ label }}</th>{% endfor %}</tr></thead>
+        <thead><tr>{% for label in ['Session','State','Client IP','ASN','Country','User-Agent','Last seen (UTC)','Duration','Requests','Flagged','Risk',''] %}<th>{{ label }}</th>{% endfor %}</tr></thead>
         <tbody>
           {% for session in sessions %}
           <tr data-session="{{ session.id }}">
             <td><button class="open" title="{{ session.id }}">{{ session.id[:10] }}</button></td>
             <td><span class="state {{ session.state }}">{{ session.state }}</span></td>
-            <td>{{ session.client or '—' }}</td>
+            <td>{{ session.client or '—' }}</td>{{ network_cells(session) }}
             <td class="agent" title="{{ session.ua }}">{{ session.ua or '—' }}</td>
             <td>{{ session.last_seen[:19]|replace('T',' ') }}</td>
             <td>{{ session.duration }}s</td><td>{{ session.total }}</td><td>{{ session.flagged }}</td>
             <td><span class="risk {{ 'high' if session.risk >= 70 else 'medium' if session.risk else '' }}">{{ session.risk }}</span></td>
             <td>{{ icon('chevron-right') }}</td>
           </tr>
-          {% else %}<tr><td colspan="10" class="empty">No matching sessions. Pending requests require the session worker.</td></tr>{% endfor %}
+          {% else %}<tr><td colspan="12" class="empty">No matching sessions. Pending requests require the session worker.</td></tr>{% endfor %}
         </tbody>
       </table>
     </div>
